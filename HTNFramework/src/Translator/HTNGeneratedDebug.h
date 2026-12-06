@@ -25,7 +25,10 @@ typedef enum HTNGeneratedConditionKind
     HTN_CONDITION_CALL_BIND = 7,
     HTN_CONDITION_BUILTIN_COMPARISON = 8,
     HTN_CONDITION_BUILTIN_LIST_SPLIT = 9,
-    HTN_CONDITION_ASSIGNMENT = 10
+    HTN_CONDITION_ASSIGNMENT = 10,
+    HTN_CONDITION_BEST = 11,
+    HTN_CONDITION_ORDERED = 12,
+    HTN_CONDITION_NEAR = 13
 } HTNGeneratedConditionKind;
 
 
@@ -201,6 +204,8 @@ void HTNGeneratedEventDebug_BeginTask(HTNGeneratedDebugger* debugger, const HTNG
 void HTNGeneratedEventDebug_EndTask(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result);
 void HTNGeneratedEventDebug_BeginCondition(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, uint32_t condition_index);
 void HTNGeneratedEventDebug_EndCondition(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result);
+void HTNGeneratedEventDebug_SelectionCandidate(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, const HTNAtom* key, int ascending);
+void HTNGeneratedEventDebug_NearOperands(HTNGeneratedDebugger* debugger, const HTNAtom* operands);
 void HTNGeneratedEventDebug_BeginAxiom(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, uint32_t axiom_index);
 void HTNGeneratedEventDebug_EndAxiom(HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result);
 
@@ -208,6 +213,8 @@ void HTNGeneratedEventDebug_EndAxiom(HTNGeneratedDebugger* debugger, const HTNGe
 
 #ifdef HTN_DEBUG_DECOMPOSITION
 #  define HTN_GENERATED_EVENT_DEBUG_BEGIN_PLAN(context, domain, entry_method) HTNGeneratedEventDebug_BeginPlan((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (entry_method), (context)->list_allocator != NULL)
+#  define HTN_GENERATED_EVENT_DEBUG_SELECTION_CANDIDATE(context, domain, key, ascending) HTNGeneratedEventDebug_SelectionCandidate((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (key), (ascending))
+#  define HTN_GENERATED_EVENT_DEBUG_NEAR_OPERANDS(context, operands) HTNGeneratedEventDebug_NearOperands((context)->debugger, (operands))
 #  define HTN_GENERATED_EVENT_DEBUG_END_PLAN(context, domain, result) HTNGeneratedEventDebug_EndPlan((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (result))
 #  define HTN_GENERATED_EVENT_DEBUG_BEGIN_METHOD(context, domain, method_index) HTNGeneratedEventDebug_BeginMethod((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (method_index))
 #  define HTN_GENERATED_EVENT_DEBUG_END_METHOD(context, domain, result) HTNGeneratedEventDebug_EndMethod((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (result))
@@ -222,6 +229,8 @@ void HTNGeneratedEventDebug_EndAxiom(HTNGeneratedDebugger* debugger, const HTNGe
 #  define HTN_GENERATED_EVENT_DEBUG_END_AXIOM(context, domain, result) HTNGeneratedEventDebug_EndAxiom((context)->debugger, HTN_GENERATED_VARIABLES(context), (domain), (result))
 #else
 #  define HTN_GENERATED_EVENT_DEBUG_BEGIN_PLAN(context, domain, entry_method) ((void)0)
+#  define HTN_GENERATED_EVENT_DEBUG_SELECTION_CANDIDATE(context, domain, key, ascending) ((void)0)
+#  define HTN_GENERATED_EVENT_DEBUG_NEAR_OPERANDS(context, operands) ((void)0)
 #  define HTN_GENERATED_EVENT_DEBUG_END_PLAN(context, domain, result) ((void)0)
 #  define HTN_GENERATED_EVENT_DEBUG_BEGIN_METHOD(context, domain, method_index) ((void)0)
 #  define HTN_GENERATED_EVENT_DEBUG_END_METHOD(context, domain, result) ((void)0)

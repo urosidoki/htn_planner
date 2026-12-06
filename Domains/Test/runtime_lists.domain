@@ -29,7 +29,7 @@
 
     (:method (fact ?inp_entity_id) top_level_method
         (branch (and (list_fact (key ?inp_entity_id)) (== (key ?inp_entity_id) (key 7))
-            (split_list_front (key ?inp_entity_id) ?head ?tail)) ((!result ?head ?tail))))
+            (builtin::split_list_front (key ?inp_entity_id) ?head ?tail)) ((!result ?head ?tail))))
 
     (:method (axiom_list ?inp_entity_id) top_level_method
         (branch (and (#echo (key ?inp_entity_id) ?list)) ((!result ?list))))
@@ -43,7 +43,7 @@
         (branch () ((!begin_plan (key ?inp_entity_id)) (!end_plan))))
 
     (:method (deferred ?inp_entity_id) top_level_method
-        (branch () ((&later (snapshot ?inp_entity_id (call get_time))))))
+        (branch () ((builtin::deferred later (snapshot ?inp_entity_id (call get_time))))))
     (:method (later ?inp_snapshot)
         (branch () ((!result (captured ?inp_snapshot (call get_time))))))
 

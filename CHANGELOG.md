@@ -3,6 +3,33 @@
 All notable changes to HTN Planner are documented in this file. Compatibility
 exceptions are called out explicitly in each release.
 
+## 2.5.0 - Unreleased
+
+- Add `builtin::best max|min`, `builtin::ordered max|min` and `builtin::near`.
+  Best retries tied winners; ordered retries all candidates in key order. Debugger
+  views expose evaluated candidates, keys, bindings and continuation attempts.
+- Add selection and 64-event reaction examples to the visual demo, including
+  selection inside an axiom followed by further method work.
+- **Breaking source change:** list operations require `builtin::`; bare list
+  operation names are ordinary fact queries, without compatibility aliases.
+  Deferred calls use `(builtin::deferred method arguments...)`; old `&method`
+  source syntax is rejected. The `builtin` domain namespace is reserved.
+- Add optimized Windows Static/DynamicReleaseProfileDetailedInstrumented and
+  Linux ReleaseProfileDetailedInstrumented SDK variants, combining temporal
+  profiling, generated debugging and execution metrics. Existing variants remain.
+- Profile queries distinguish unavailable measurement from an available zero
+  sample. Reset samples explicitly per decomposition. Callterm time includes
+  dispatch/binding conversion; total minus callterms includes debugger overhead.
+- **RuntimeBridge ABI:** revision 11 adds list-clear and selection/proximity debug
+  exports. Rebuild matching host/bridge and relink domain libraries. Atom, context
+  and generated descriptor layouts are unchanged by this update. Migrate source,
+  regenerate and rebuild domains to adopt the new syntax and debug metadata.
+- Require transitive generator dependency audits, missing-export regressions,
+  actual import/export checks and strict Linux linking in SDK validation.
+- See [release notes](docs/RELEASE_2_5_0.md),
+  [source migration](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md) and
+  [profiling contract](docs/DETAILED_PROFILING.md).
+
 ## 2.4.0 - Unreleased
 
 - Add optional per-instance allocators for owning atom lists and backtracking

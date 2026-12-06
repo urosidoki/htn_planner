@@ -1,0 +1,74 @@
+# HTN 2.5.0 public candidate validation
+
+Validated from the exported `htn-planner-generated` working tree on 2026-12-06.
+The changes remain uncommitted for review; no tag or release has been published.
+
+## Windows solution and unit tests
+
+- ProfileDetailed with `--profile-detailed-debugger --generated-execution-profiling`:
+  the full solution builds and all **478 tests pass**.
+- Release with neither option: the full solution builds and all **456 tests pass**.
+- Tests execute with `HTNTest` as their working directory.
+- Coverage includes full/none generated instrumentation, selection tie retries,
+  ordered fallback, near operands, axiom outputs/IO, owning-list failure cleanup,
+  deferred execution, real domain DLL loading, and profiling/debugger data together.
+
+Logs:
+
+- `build/logs/release-2.5.0/build-detailed.log`
+- `build/logs/release-2.5.0/tests-detailed.log`
+- `build/logs/release-2.5.0/build-release.log`
+- `build/logs/release-2.5.0/tests-release.log`
+
+## Generated-only boundary
+
+Repository paths and source includes contain no interpreter, node hierarchy,
+legacy loader/parser, interpreted hook or interpreted planning unit. Compiler-backed
+`Domain/Tooling` remains available for authoring tools. See
+`build/logs/release-2.5.0/interpreter-boundary.log`.
+
+## SDK release gate
+
+SDK rebuild and extracted-package validation are recorded in:
+
+- `build/logs/release-2.5.0/windows-sdk.log`
+- `build/logs/release-2.5.0/linux-sdk.log`
+
+Both validators finished successfully:
+
+| Package | Variants | External CTest checks |
+| --- | ---: | ---: |
+| Windows x64, MSVC v143 | 10 | 62 |
+| Linux x86_64, GCC 14 | 5 | 31 |
+| Linux x86_64, Clang 18 | 5 | 31 |
+
+Windows rejects incompatible CRT and unknown variants. Linux rejects unknown
+variants and incompatible libstdc++ ABIs. Both platforms pass the four bridge-audit
+regressions, including deliberately removed exports. Packages retain Natvis,
+headers, libraries, tools, RuntimeBridge and the detailed profiling/debugger variant.
+New packaged guide links resolve correctly in the Windows SDK.
+
+Windows extracted consumer builds:
+`C:/Users/josea/AppData/Local/Temp/htn-sdk-validation-ca8086880eca4c2da6849fcce4b8fc47/`.
+Linux managed logs, including copied GCC/Clang consumer evidence:
+`build/sdk-linux/eecde6a2c7174a1aab4ba360aeb60551/`.
+
+Linux make emitted clock-skew warnings on the mounted Windows filesystem. Each
+variant was cleaned and rebuilt with `-B`; ABI probes and consumers from the
+relocated archive passed. No stale build was accepted as validation evidence.
+
+Both archives are under `dist/`, with matching `.sha256` sidecars. Final hashes
+were independently verified; see `build/logs/release-2.5.0/validation-summary.json`.
+The SDK scripts retain their detailed logs in their managed build directories.
+
+## Manual release checks
+
+Review the visual debugger and integrate the candidate into the client engine
+before publication. Automated tests verify captured candidate/continuation data,
+not the rendered layout. Review the breaking syntax and bridge revision 11
+migration in [the release notes](RELEASE_2_5_0.md).
+
+### Archive SHA-256
+
+- `HTNSDK-2.5.0-windows-x86_64.zip`: `ed753752e685e370a38da772b3b5bf6a9d9caa1600b8245fc0019236b703e284`
+- `HTNSDK-2.5.0-linux-x86_64.tar.gz`: `a0f709220c82403cc2204dafea27d853257c299731851f1feed58b3b1538c9fb`

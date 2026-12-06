@@ -133,6 +133,10 @@ void HTNGeneratedProfiling_ResetProfile(HTNGeneratedProfilingState* state);
 int HTNGeneratedProfiling_GetProfileSample(const HTNGeneratedProfilingState* state,
                                            uint32_t category,
                                            HTNGeneratedProfileSample* out_sample);
+/* Returns 1 only for an enabled, compiled temporal profiler with valid inputs.
+   Zero calls/time with return value 1 means an available measurement with no
+   invocations. On unavailability/invalid inputs, the output is zeroed. Explicitly
+   ResetProfile before each decomposition; ResetExecution preserves time buckets. */
 void HTNGeneratedProfiling_ProfileBegin(HTNGeneratedProfilingState* state, uint32_t category);
 void HTNGeneratedProfiling_ProfileEnd(HTNGeneratedProfilingState* state, uint32_t category);
 #ifdef HTN_GENERATED_EXECUTION_PROFILING

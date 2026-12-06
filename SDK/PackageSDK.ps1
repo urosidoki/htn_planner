@@ -37,11 +37,12 @@ function Get-Sha256([string]$Path) {
         $stream.Dispose()
     }
 }
-function Read-Abi([string]$Header, [string]$Macro, [bool]$Instrumented) {
+function Read-Abi([string]$Header, [string]$Macro, [bool]$Instrumented, [bool]$Detailed) {
     $values = [regex]::Matches((Get-Content -LiteralPath $Header -Raw), "#define\s+$Macro\s+UINT32_C\((0x[0-9A-Fa-f]+)\)")
-    if ($values.Count -ne 4) { throw "Unexpected ABI definitions: $Header" }
-    if ($Instrumented) { return $values[1].Groups[1].Value }
-    return $values[3].Groups[1].Value
+    if ($values.Count -ne 5) { throw "Unexpected ABI definitions: $Header" }
+    if ($Detailed) { return $values[0].Groups[1].Value }
+    if ($Instrumented) { return $values[2].Groups[1].Value }
+    return $values[4].Groups[1].Value
 }
 # Check every artifact and the generated configuration before replacing any package.
 foreach ($variant in $HTNVariants) {
@@ -61,11 +62,12 @@ foreach ($variant in $HTNVariants) {
             if ($define -notin $definitions) { throw "Missing $define in $id/$component" }
         }
         if ((('HTN_DEBUG_DECOMPOSITION' -in $definitions) -ne $variant.instrumentation) -or
-            ('HTN_GENERATED_EXECUTION_PROFILING' -in $definitions) -or
+            (('HTN_GENERATED_EXECUTION_PROFILING' -in $definitions) -ne [bool]$variant.execution_profiling) -or
+            (('HTN_PROFILE_DETAILED' -in $definitions) -ne [bool]$variant.profile_detailed) -or
             ('HTN_MEMORY_ATOM_DIAGNOSTICS' -in $definitions)) { throw "Unsupported ABI options in $id/$component" }
     }
-    $variant.generated_planner_abi = Read-Abi "$RepositoryRoot/HTNFramework/src/Translator/HTNGeneratedPlanner.h" 'HTN_GENERATED_PLANNER_ABI_VERSION' $variant.instrumentation
-    $variant.runtime_bridge_abi = Read-Abi "$RepositoryRoot/HTNFramework/src/Translator/HTNRuntimeBridge.h" 'HTN_RUNTIME_BRIDGE_ABI_VERSION' $variant.instrumentation
+    $variant.generated_planner_abi = Read-Abi "$RepositoryRoot/HTNFramework/src/Translator/HTNGeneratedPlanner.h" 'HTN_GENERATED_PLANNER_ABI_VERSION' $variant.instrumentation ([bool]$variant.profile_detailed)
+    $variant.runtime_bridge_abi = Read-Abi "$RepositoryRoot/HTNFramework/src/Translator/HTNRuntimeBridge.h" 'HTN_RUNTIME_BRIDGE_ABI_VERSION' $variant.instrumentation ([bool]$variant.profile_detailed)
 }
 $toolRoot = "$RepositoryRoot/bin/sdk/StaticReleasePlain-$Platform/HTNTranslator"
 Require-File "$toolRoot/HTNTranslator.exe"
@@ -143,6 +145,9 @@ Copy-PackageFile "$RepositoryRoot/docs/LINUX_SMOKE.md" 'docs/LINUX_SMOKE.md'
 Copy-PackageFile "$RepositoryRoot/docs/DOMAIN_LANGUAGE.md" 'docs/DOMAIN_LANGUAGE.md'
 Copy-PackageFile "$RepositoryRoot/docs/RELEASE_2_0_2.md" 'docs/RELEASE_2_0_2.md'
 Copy-PackageFile "$RepositoryRoot/docs/RUNTIME_BRIDGE_AUDIT.md" 'docs/RUNTIME_BRIDGE_AUDIT.md'
+foreach ($document in @('DETAILED_PROFILING.md', 'RELEASE_2_5_0.md', 'BUILTIN_SELECTION.md', 'RELEASE_NOTES_BUILTIN_NAMESPACE.md', 'EVENT_SELECTION_PERFORMANCE.md')) {
+    Copy-PackageFile "$RepositoryRoot/docs/$document" "docs/$document"
+}
 Get-ChildItem "$PSScriptRoot/Examples" -Recurse -File | Where-Object Extension -in @('.cpp','.domain','.txt','.cmake','.ps1') | ForEach-Object {
     $relative = $_.FullName.Substring(("$PSScriptRoot/Examples").Length).TrimStart('\','/')
     Copy-PackageFile $_.FullName "examples/$relative"
@@ -167,4 +172,5 @@ Compress-Archive -LiteralPath $OutputDirectory -DestinationPath $ArchivePath -Co
 '{0}  {1}' -f (Get-Sha256 $ArchivePath), ([IO.Path]::GetFileName($ArchivePath)) |
     Set-Content "$ArchivePath.sha256" -Encoding ASCII
 Write-Host "SDK package: $ArchivePath"
+
 Write-Host "SDK archive checksum: $ArchivePath.sha256"

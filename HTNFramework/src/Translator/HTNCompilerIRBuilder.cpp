@@ -3,6 +3,7 @@
 #include "Translator/HTNCompilerIRBuilder.h"
 
 #include "Core/HTNDomainSyntax.h"
+#include "Core/HTNBuiltinSyntax.h"
 #include "Translator/HTNCompilerAST.h"
 
 #include <algorithm>
@@ -36,13 +37,7 @@ HTNAtomType GetAtomType(const HTNAtom& inAtom)
 
 const char* BuiltinListSplitOperationName(const uint32 inOperation)
 {
-    switch (inOperation)
-    {
-    case 0u: return "split_list";
-    case 1u: return "split_list_front";
-    case 2u: return "split_list_back";
-    default: return "split_list";
-    }
+    return HTNBuiltinConditionName(inOperation).c_str();
 }
 
 std::string FormatDomainValueExpression(const AST::Value& inNode)
@@ -122,6 +117,13 @@ std::string FormatDomainCondition(const AST::Condition& inNode)
             FormatDomainValueExpression(*inNode.GetLeftNode()) + " " +
             FormatDomainValueExpression(*inNode.GetRightNode()) + ")";
     }
+    if (inNode.Kind == AST::ConditionKind::Best || inNode.Kind == AST::ConditionKind::Ordered)
+        return "(" + HTNBuiltinConditionName(inNode.Kind == AST::ConditionKind::Best ? HTNBuiltinBest : HTNBuiltinOrdered) +
+            (inNode.Operator == 0u ? " max " : " min ") + FormatDomainValueExpression(*inNode.Arguments[0]) + " " +
+            FormatDomainCondition(*inNode.Children[0]) + ")";
+    if (inNode.Kind == AST::ConditionKind::Near)
+        return "(" + HTNBuiltinConditionName(HTNBuiltinNear) + " " + FormatDomainValueExpression(*inNode.Arguments[0]) + " " +
+            FormatDomainValueExpression(*inNode.Arguments[1]) + " " + FormatDomainValueExpression(*inNode.Arguments[2]) + ")";
     if (inNode.Kind == AST::ConditionKind::Split)
     {
         const std::string List = FormatDomainValueExpression(*inNode.GetListNode());
@@ -575,7 +577,8 @@ public:
     uint32 AddCondition(const AST::ConditionPtr& inNode)
     {
         if (!inNode) return kNoIndex;
-        if (inNode->Kind != AST::ConditionKind::Assignment)
+        if (inNode->Kind != AST::ConditionKind::Assignment && inNode->Kind != AST::ConditionKind::Best &&
+            inNode->Kind != AST::ConditionKind::Ordered && inNode->Kind != AST::ConditionKind::Near)
         {
             bool HasCalls = false;
             for (const auto& Argument : inNode->Arguments)
@@ -710,6 +713,16 @@ public:
             AddValue(*inNode->GetElementNode());
             AddValue(*inNode->GetRemainderNode());
             Record.ArgumentCount = 3u;
+        }
+        else if (inNode->Kind == AST::ConditionKind::Best || inNode->Kind == AST::ConditionKind::Ordered ||
+                 inNode->Kind == AST::ConditionKind::Near)
+        {
+            Record.Kind = inNode->Kind == AST::ConditionKind::Best ? HTN_CONDITION_BEST :
+                inNode->Kind == AST::ConditionKind::Ordered ? HTN_CONDITION_ORDERED : HTN_CONDITION_NEAR;
+            Record.Id = inNode->Operator;
+            Record.FirstArgument = static_cast<uint32>(Values.size());
+            for (const auto& Argument : inNode->Arguments) Values.push_back(MakeValueRecord(*Argument, true));
+            Record.ArgumentCount = static_cast<uint32>(inNode->Arguments.size());
         }
         else if (inNode->Kind == AST::ConditionKind::And) Record.Kind=HTN_CONDITION_AND;
         else if (inNode->Kind == AST::ConditionKind::Or) Record.Kind=HTN_CONDITION_OR;
@@ -1033,7 +1046,8 @@ bool ValidateCallTermCondition(const HTNCompilerIR& inBuilder, uint32 inConditio
         return true;
     }
 
-    if (Condition.Kind == HTN_CONDITION_AND) // and: sequential
+    if (Condition.Kind == HTN_CONDITION_AND || Condition.Kind == HTN_CONDITION_BEST ||
+        Condition.Kind == HTN_CONDITION_ORDERED) // sequential binding propagation
     {
         for (uint32 I = 0; I < Condition.ChildCount; ++I)
         {
@@ -1096,6 +1110,9 @@ bool ValidateGeneratedKinds(const HTNCompilerIR& inBuilder, std::string& outErro
         case HTN_CONDITION_CALL:
         case HTN_CONDITION_CALL_BIND:
         case HTN_CONDITION_ASSIGNMENT:
+        case HTN_CONDITION_BEST:
+        case HTN_CONDITION_ORDERED:
+        case HTN_CONDITION_NEAR:
             break;
         case HTN_CONDITION_BUILTIN_LIST_SPLIT:
             if (Condition.Id > 2u)

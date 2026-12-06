@@ -29,7 +29,7 @@
     (:method (split_list_basic) top_level_method
         (split
             (and
-                (split_list @split_list_input ?head ?tail)
+                (builtin::split_list @split_list_input ?head ?tail)
             )
             (
                 (!split_result ?head ?tail)
@@ -40,7 +40,7 @@
     (:method (split_list_single_element) top_level_method
         (split
             (and
-                (split_list @split_list_single ?head ?tail)
+                (builtin::split_list @split_list_single ?head ?tail)
             )
             (
                 (!split_single_result ?head ?tail)
@@ -52,7 +52,7 @@
         (unexpected
             (and
                 (= ?empty (call list_clear @split_list_single))
-                (split_list ?empty ?head ?tail)
+                (builtin::split_list ?empty ?head ?tail)
             )
             (
                 (!unexpected_split ?head ?tail)
@@ -69,7 +69,7 @@
     (:method (split_list_bound_outputs) top_level_method
         (compatible
             (and
-                (split_list @split_list_input "one" ("two" "three"))
+                (builtin::split_list @split_list_input "one" ("two" "three"))
             )
             (
                 (!bound_outputs_match)
@@ -80,7 +80,7 @@
     (:method (split_list_rollback) top_level_method
         (fails_after_binding
             (and
-                (split_list @split_list_input ?head ?tail)
+                (builtin::split_list @split_list_input ?head ?tail)
                 (== ?head "wrong")
             )
             (
@@ -89,7 +89,7 @@
         )
         (reuses_same_variables
             (and
-                (split_list @split_list_single ?head ?tail)
+                (builtin::split_list @split_list_single ?head ?tail)
             )
             (
                 (!rollback_result ?head ?tail)
@@ -99,7 +99,7 @@
     (:method (split_list_front_basic) top_level_method
         (split
             (and
-                (split_list_front @split_list_input ?element ?remainder)
+                (builtin::split_list_front @split_list_input ?element ?remainder)
             )
             (
                 (!split_front_result ?element ?remainder)
@@ -110,7 +110,7 @@
     (:method (split_list_back_basic) top_level_method
         (split
             (and
-                (split_list_back @split_list_input ?remainder ?element)
+                (builtin::split_list_back @split_list_input ?remainder ?element)
             )
             (
                 (!split_back_result ?element ?remainder)
@@ -121,7 +121,7 @@
     (:method (split_list_back_bound_outputs) top_level_method
         (compatible
             (and
-                (split_list_back @split_list_input ("one" "two") "three")
+                (builtin::split_list_back @split_list_input ("one" "two") "three")
             )
             (
                 (!split_back_bound_outputs_match)

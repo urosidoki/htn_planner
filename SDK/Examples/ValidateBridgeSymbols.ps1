@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Jose Antonio Escribano. All rights reserved.
-param([string]$ObjectRoot, [string]$Bridge, [string]$ImportLibrary, [string]$Dumpbin)
+param([string]$ObjectRoot, [string]$Bridge, [string]$ImportLibrary, [string]$Dumpbin, [switch]$Instrumented)
 $ErrorActionPreference = 'Stop'
 function Inspect([string]$Option, [string]$Path) {
     $result = & $Dumpbin $Option $Path 2>&1
@@ -21,8 +21,10 @@ foreach ($object in $objects) {
     }
 }
 if (!$required.Count) { throw 'No external HTN symbols found; symbol validation did not run' }
-foreach ($name in @('HTNAtom_SetInt', 'HTNAtom_SetFloat')) {
-    if (!$numeric.Contains($name)) { throw "Numeric regression fixture no longer references $name" }
+$expected = @('HTNAtom_SetInt', 'HTNAtom_SetFloat', 'HTNAtomList_Clear')
+if ($Instrumented) { $expected += @('HTNGeneratedEventDebug_SelectionCandidate', 'HTNGeneratedEventDebug_NearOperands') }
+foreach ($name in $expected) {
+    if (!$numeric.Contains($name)) { throw "Coverage regression fixture no longer references $name" }
 }
 foreach ($name in $required) {
     $pattern = '(?m)\b' + [regex]::Escape($name) + '\s*(?:\r?$|=)'

@@ -20,7 +20,7 @@ bash BuildAndValidateSDK.sh
 ```
 
 Each script rebuilds the SDK variants, packages them, extracts the archive to a
-fresh external directory, and builds/runs consumers. Windows produces eight CRT,
+fresh external directory, and builds/runs consumers. Windows produces ten CRT,
 configuration and instrumentation combinations. Linux produces four variants and
 validates consumers with both GCC 14 and Clang 18/libstdc++.
 
@@ -73,8 +73,8 @@ variant; SDK installation does not implement engine hot reload automatically.
 
 ## External validation
 
-Windows `ValidatePackage.cmd` covers eight variants: 24 consumer executions and
-eight object/export checks. It rejects incompatible CRT/unknown variants and
+Windows `ValidatePackage.cmd` covers ten variants: the packaged consumer checks and
+ten object/export checks. It rejects incompatible CRT/unknown variants and
 requires the Natvis definitions, checksum and generated project attachments.
 
 Linux `ValidatePackage.sh` covers four variants per compiler: 12 consumer
@@ -96,3 +96,12 @@ an ABI identifier does not make binaries portable between operating systems.
 Follow [2.2.0 compatibility notes](RELEASE_2_2_0.md),
 [2.1.0 migration](RELEASE_2_1_0.md), and the earlier
 [2.0.4 migration requirements](RELEASE_2_0_4.md) when upgrading older integrations.
+
+## Detailed profiling and bridge validation
+
+2.5.0 adds optimized detailed-profiling/debugger variants. Select a matching variant
+for the host and generated domain; see [the profiling contract](DETAILED_PROFILING.md).
+Windows SDK source builds require Python 3 on PATH. Both SDK build scripts run the
+transitive bridge audit and its fault-injection tests before compilation. Every
+variant must pass actual dynamic-domain import/export and execution checks;
+Linux shared domains link with `-z,defs`. See [bridge validation](RUNTIME_BRIDGE_AUDIT.md).

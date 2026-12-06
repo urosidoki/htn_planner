@@ -53,3 +53,13 @@
 Do not rename candidate archives into final releases: their internal versions and
 build provenance would still identify the candidate. Build/package the final
 version after the release source and documentation are ready.
+
+## Mandatory runtime bridge gate
+
+- [ ] Python 3 is available for SDK source validation.
+- [ ] Both SDK scripts pass the transitive bridge audit and missing-export tests.
+- [ ] Every variant passes dynamic-domain imports/exports, loading and execution.
+- [ ] Detailed profiling/debugger consumers pass alongside the existing variants.
+- [ ] Extend executable fixtures whenever emitted code adds a runtime dependency.
+
+See [runtime bridge validation](RUNTIME_BRIDGE_AUDIT.md).

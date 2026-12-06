@@ -6,6 +6,7 @@
 
 #include "UI/HTNGeneratedImGuiHelpers.h"
 #include "Translator/HTNGeneratedDebugger.h"
+#include "Core/HTNBuiltinNumeric.h"
 
 #include "imgui.h"
 
@@ -31,6 +32,7 @@ public:
     void ClearSelection()
     {
         mSelectedNodeId = HTN_GENERATED_NO_INDEX;
+        mCandidateNodeId = HTN_GENERATED_NO_INDEX;
     }
 
     // Request that the next render restores the default execution-path expansion.
@@ -82,12 +84,18 @@ public:
             Node->Completed ? (Node->Succeeded ? "Success" : "Failure") : "Running");
         ImGui::SameLine();
         ImGui::TextDisabled("%s:%u", Node->Source.DomainPath.c_str(), Node->Source.Line);
+        if (mCandidateNodeId == Node->EventNodeId && mCandidateIndex < Node->SelectionCandidates.size())
+            ImGui::Text("Evaluated candidate %u | Key: %s", static_cast<unsigned>(mCandidateIndex + 1u),
+                Node->SelectionCandidates[mCandidateIndex].Key.ToString(true).c_str());
 
         std::vector<std::string> VariableNames;
         VariableNames.reserve(Node->VariablesBefore.size() + Node->VariablesAfter.size());
         for (const auto& Variable : Node->VariablesBefore)
             VariableNames.emplace_back(Variable.Name);
-        for (const auto& Variable : Node->VariablesAfter)
+        const auto& AfterVariables = mCandidateNodeId == Node->EventNodeId &&
+            mCandidateIndex < Node->SelectionCandidates.size()
+            ? Node->SelectionCandidates[mCandidateIndex].Variables : Node->VariablesAfter;
+        for (const auto& Variable : AfterVariables)
         {
             if (std::find(VariableNames.begin(), VariableNames.end(), Variable.Name) == VariableNames.end())
                 VariableNames.emplace_back(Variable.Name);
@@ -126,7 +134,7 @@ public:
             for (const std::string& Name : VariableNames)
             {
                 const auto* Before = FindVariable(Node->VariablesBefore, Name);
-                const auto* After = FindVariable(Node->VariablesAfter, Name);
+                const auto* After = FindVariable(AfterVariables, Name);
                 const std::string BeforeText = Before ? Before->Value.ToString(true) : std::string("<unbound>");
                 const std::string AfterText = After ? After->Value.ToString(true) : std::string("<unbound>");
 
@@ -191,6 +199,112 @@ public:
     }
 
 private:
+    std::uint32_t mCandidateNodeId = HTN_GENERATED_NO_INDEX;
+    std::size_t mCandidateIndex = 0u;
+
+    static std::string FormatBindings(const std::vector<HTNGeneratedDebugger::Node::VariableValue>& inVariables)
+    {
+        std::string Text;
+        for (const auto& Variable : inVariables)
+        {
+            if (!HTNAtom_IsBound(Variable.Value.Get())) continue;
+            if (!Text.empty()) Text += ", ";
+            Text += "?" + Variable.Name + "=" + Variable.Value.ToString(true);
+        }
+        return Text;
+    }
+
+    void RenderSelection(const HTNGeneratedDebugger& inDebugger, const HTNGeneratedDebugger::Node& inNode)
+    {
+        bool Hovered = false;
+        RenderTitle(inNode, false, Hovered, nullptr, true);
+        ImGui::Indent();
+        ImGui::TextUnformatted("Evaluated candidates");
+        if (inNode.SelectionCandidates.empty()) ImGui::TextDisabled("No candidate solutions.");
+        double Best = 0.0;
+        bool HasBest = false;
+        for (const auto& Candidate : inNode.SelectionCandidates)
+        {
+            double Key = 0.0;
+            if (!HTNBuiltin_TryNumber(Candidate.Key.Get(), &Key)) continue;
+            if (!HasBest || (inNode.SelectionAscending ? Key < Best : Key > Best)) Best = Key;
+            HasBest = true;
+        }
+        if (ImGui::BeginTable("SelectionCandidates", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+        {
+            ImGui::TableSetupColumn("Bindings");
+            ImGui::TableSetupColumn("Key");
+            ImGui::TableSetupColumn("Selection");
+            ImGui::TableHeadersRow();
+            for (std::size_t I = 0; I < inNode.SelectionCandidates.size(); ++I)
+            {
+                const auto& Candidate = inNode.SelectionCandidates[I];
+                double Key = 0.0;
+                const bool Valid = HTNBuiltin_TryNumber(Candidate.Key.Get(), &Key) != 0;
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::PushID(static_cast<int>(I));
+                if (ImGui::Selectable(FormatBindings(Candidate.Variables).c_str()))
+                {
+                    mSelectedNodeId = inNode.EventNodeId;
+                    mCandidateNodeId = inNode.EventNodeId;
+                    mCandidateIndex = I;
+                }
+                ImGui::PopID();
+                ImGui::TableSetColumnIndex(1);
+                ImGui::TextUnformatted(Candidate.Key.ToString(true).c_str());
+                ImGui::TableSetColumnIndex(2);
+                ImGui::TextUnformatted(!Valid ? "invalid key" :
+                    (inNode.Kind == HTNGeneratedDebugger::NodeKind::Ordered ? "eligible" :
+                        (Key == Best ? "winner" : "discarded")));
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TextUnformatted("Selected candidates (execution order)");
+        const auto Attempts = inDebugger.GetSelectionAttempts(inNode);
+        for (std::size_t I = 0; I < Attempts.size(); ++I)
+        {
+            const auto& Attempt = Attempts[I];
+            const auto* Event = inDebugger.FindNode(Attempt.EventNodeId);
+            if (!Event) continue;
+            ImGui::PushID(static_cast<int>(Attempt.EventNodeId));
+            const bool Open = ImGui::TreeNodeEx("SelectionAttempt", ImGuiTreeNodeFlags_SpanAvailWidth,
+                "%u: %s -> %s", static_cast<unsigned>(I + 1u), FormatBindings(Event->VariablesAfter).c_str(),
+                Attempt.Continued ? "continuation succeeded" : "continuation failed");
+            if (ImGui::IsItemClicked())
+            {
+                mSelectedNodeId = Attempt.EventNodeId;
+                mCandidateNodeId = HTN_GENERATED_NO_INDEX;
+            }
+            if (Open)
+            {
+                if (Attempt.ContinuationChildren.empty()) ImGui::TextDisabled("No subsequent condition events.");
+                for (const auto Child : Attempt.ContinuationChildren) RenderNode(inDebugger, Child, false);
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
+        ImGui::Unindent();
+    }
+
+    static bool IsSelection(const HTNGeneratedDebugger::Node& inNode)
+    {
+        return inNode.Kind == HTNGeneratedDebugger::NodeKind::Best ||
+            inNode.Kind == HTNGeneratedDebugger::NodeKind::Ordered;
+    }
+
+    static bool IsInsideSelection(const HTNGeneratedDebugger& inDebugger,
+                                  const HTNGeneratedDebugger::Node& inNode)
+    {
+        const auto* Parent = inDebugger.FindNode(inNode.ParentEventNodeId);
+        while (Parent)
+        {
+            if (IsSelection(*Parent)) return true;
+            Parent = inDebugger.FindNode(Parent->ParentEventNodeId);
+        }
+        return false;
+    }
+
     static const HTNGeneratedDebugger::Node::VariableValue* FindVariable(
         const std::vector<HTNGeneratedDebugger::Node::VariableValue>& inVariables,
         const std::string& inName)
@@ -304,11 +418,24 @@ private:
         const HTNGeneratedDebugger& inDebugger,
         const HTNGeneratedDebugger::Node& inNode) const
     {
-        const std::vector<std::uint32_t> StartedChildren = BuildStartedChildIds(inDebugger, inNode);
+        std::vector<std::uint32_t> StartedChildren = BuildStartedChildIds(inDebugger, inNode);
+        if (mDisplayMode == DisplayMode::Normal)
+        {
+            std::vector<std::uint32_t> Projected;
+            for (const auto Id : StartedChildren)
+            {
+                const auto* Child = inDebugger.FindNode(Id);
+                if (!Child || !IsSelection(*Child)) continue;
+                for (const auto& Attempt : inDebugger.GetSelectionAttempts(*Child))
+                    Projected.insert(Projected.end(), Attempt.ContinuationChildren.begin(), Attempt.ContinuationChildren.end());
+            }
+            StartedChildren.erase(std::remove_if(StartedChildren.begin(), StartedChildren.end(),
+                [&Projected](auto Id) { return std::find(Projected.begin(), Projected.end(), Id) != Projected.end(); }), StartedChildren.end());
+        }
         std::vector<VisibleChild> Result;
         Result.reserve(StartedChildren.size());
 
-        if (mDisplayMode == DisplayMode::Verbose)
+        if (mDisplayMode == DisplayMode::Verbose || IsSelection(inNode) || IsInsideSelection(inDebugger, inNode))
         {
             for (const std::uint32_t ChildId : StartedChildren)
                 Result.push_back({ ChildId });
@@ -383,7 +510,7 @@ private:
             // Regular retries are execution history, not extra semantic structure.
             // Keep the latest visit in Normal mode. Actual variable-binding choice
             // points are handled explicitly above and therefore never end up here.
-            if (Child->MetadataIndex != HTN_GENERATED_NO_INDEX)
+            if (Child->MetadataIndex != HTN_GENERATED_NO_INDEX && !IsSelection(*Child))
             {
                 const auto Existing = std::find_if(Result.begin(), Result.end(),
                     [&inDebugger, Child](const VisibleChild& inVisibleChild)
@@ -490,7 +617,8 @@ private:
     void RenderTitle(const HTNGeneratedDebugger::Node& inNode,
                      const bool inVerbose,
                      bool& ioRowHovered,
-                     const bool* inResultOverride = nullptr)
+                     const bool* inResultOverride = nullptr,
+                     const bool inStandalone = false)
     {
         if (inNode.TitleTokens.empty())
             return;
@@ -501,9 +629,11 @@ private:
             ? HTNImGuiHelpers::GetResultColor(Result)
             : HTNImGuiHelpers::GetDebuggerPalette().NoResult;
 
+        bool First = true;
         for (const HTNGeneratedDebugger::Node::TitleToken& Token : inNode.TitleTokens)
         {
-            ImGui::SameLine(0.0f, Token.SpaceBefore ? 4.0f : 0.0f);
+            if (!First || !inStandalone) ImGui::SameLine(0.0f, Token.SpaceBefore ? 4.0f : 0.0f);
+            First = false;
             switch (Token.Kind)
             {
             case HTNGeneratedDebugger::Node::TitleTokenKind::Result:
@@ -531,7 +661,10 @@ private:
             }
             ioRowHovered |= ImGui::IsItemHovered();
             if (ImGui::IsItemClicked())
+            {
                 mSelectedNodeId = inNode.EventNodeId;
+                mCandidateNodeId = HTN_GENERATED_NO_INDEX;
+            }
         }
 
         if (inVerbose)
@@ -623,6 +756,46 @@ private:
                 continue;
 
             const bool IsVerbose = mDisplayMode == DisplayMode::Verbose;
+            if (!IsVerbose && Node->Kind == HTNGeneratedDebugger::NodeKind::Near && Node->NearOperands.size() == 3u)
+            {
+                bool Hovered = false;
+                RenderTitle(*Node, false, Hovered, nullptr, true);
+                ImGui::Indent();
+                ImGui::Text("Left: %s | Right: %s | Tolerance: %s | %s",
+                    Node->NearOperands[0].ToString(true).c_str(), Node->NearOperands[1].ToString(true).c_str(),
+                    Node->NearOperands[2].ToString(true).c_str(), Node->Succeeded ? "within tolerance" : "outside tolerance / invalid operands");
+                ImGui::Unindent();
+                continue;
+            }
+            if (!IsVerbose && IsSelection(*Node))
+            {
+                const HTNGeneratedDebugger::Node* Collection = nullptr;
+                for (const auto& Candidate : inDebugger.GetNodes())
+                {
+                    if (Candidate.EventNodeId > NodeId) break;
+                    if (Candidate.ParentEventNodeId == Node->ParentEventNodeId &&
+                        IsSameSemanticNode(Candidate, *Node) && !Candidate.SelectionCandidates.empty())
+                        Collection = &Candidate;
+                }
+                if (!Collection)
+                    for (const auto& Candidate : inDebugger.GetNodes())
+                        if (Candidate.Started && Candidate.ParentEventNodeId == Node->ParentEventNodeId &&
+                            IsSameSemanticNode(Candidate, *Node))
+                        {
+                            Collection = &Candidate;
+                            break;
+                        }
+                if (Collection)
+                {
+                    if (Collection->EventNodeId == NodeId)
+                    {
+                        ImGui::PushID(static_cast<int>(NodeId));
+                        RenderSelection(inDebugger, *Node);
+                        ImGui::PopID();
+                    }
+                    continue;
+                }
+            }
             std::vector<VisibleChild> VisibleChildren = BuildVisibleChildren(inDebugger, *Node);
             if (!IsVerbose && !Request.ProjectedChildren.empty())
             {
@@ -751,6 +924,25 @@ private:
             }
 
             RenderTitle(*Node, IsVerbose, RowHovered, ResultOverride);
+
+            // Selection enumerates matches before yielding its winners. Keep the
+            // actual captured values visible, including candidates later discarded.
+            if (IsSelection(*Node) || IsInsideSelection(inDebugger, *Node))
+            {
+                if (IsSelection(*Node))
+                {
+                    ImGui::SameLine(0.0f, 6.0f);
+                    ImGui::TextDisabled(!Node->Completed ? "collecting" :
+                        (Node->Succeeded ? "selected" : "exhausted"));
+                }
+                for (const auto& Variable : Node->VariablesAfter)
+                {
+                    if (!HTNAtom_IsBound(Variable.Value.Get())) continue;
+                    ImGui::SameLine(0.0f, 6.0f);
+                    const std::string Value = Variable.Value.ToString(true);
+                    ImGui::TextDisabled("?%s = %s", Variable.Name.c_str(), Value.c_str());
+                }
+            }
 
             const std::uint32_t RetryCount = !IsVerbose
                 ? GetVisibleRetryCount(inDebugger, *Node, AttemptCount)

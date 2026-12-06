@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+(:domain EventSelectionPerformanceDemo top_level_domain
+
+    // Both entry points produce the same reaction plan. Use Backtracking Mode All.
+    (:method (react_to_events_backtracking) top_level_method
+        (react
+            (and (controlled_agent ?agent)
+                 (#most_important_event_backtracking ?type ?event ?timestamp)
+                 (event_position ?event ?position)
+                 (agent_position ?agent ?origin)
+                 (= ?age (- 100 ?timestamp)))
+            ((!begin_plan react_to_event ?event)
+             (!record_selection ?type ?event ?timestamp ?age)
+             (react_to_selected_event ?agent ?type ?event ?position ?origin)
+             (!remember_event ?agent ?event ?timestamp)
+             (!end_plan)))
+        (idle () ((!continue_normal_behavior))))
+
+    (:method (react_to_events_best) top_level_method
+        (react
+            (and (controlled_agent ?agent)
+                 (#most_important_event_best ?type ?event ?timestamp)
+                 (event_position ?event ?position)
+                 (agent_position ?agent ?origin)
+                 (= ?age (- 100 ?timestamp)))
+            ((!begin_plan react_to_event ?event)
+             (!record_selection ?type ?event ?timestamp ?age)
+             (react_to_selected_event ?agent ?type ?event ?position ?origin)
+             (!remember_event ?agent ?event ?timestamp)
+             (!end_plan)))
+        (idle () ((!continue_normal_behavior))))
+
+    (:method (react_to_selected_event ?inp_agent ?inp_type ?inp_event ?inp_position ?inp_origin)
+        (danger
+            (and (== ?inp_type alarm))
+            ((!face_event ?inp_event ?inp_position)
+             (!raise_alert ?inp_agent ?inp_event)
+             (approach_event ?inp_agent ?inp_position ?inp_origin)))
+        (noise
+            (and (== ?inp_type noise))
+            ((!inspect_event ?inp_event ?inp_position)
+             (approach_event ?inp_agent ?inp_position ?inp_origin)))
+        (other () ((!observe_event ?inp_event ?inp_position))))
+
+    (:method (approach_event ?inp_agent ?inp_position ?inp_origin)
+        (close
+            (and (builtin::near ?inp_origin ?inp_position 5))
+            ((!investigate_here ?inp_agent ?inp_position)))
+        (far () ((!move_to_event ?inp_agent ?inp_position)
+                 (!investigate_here ?inp_agent ?inp_position))))
+
+    // The classic query rejects a candidate if a more recent event exists.
+    // Its nested fact traversal is sensitive to database insertion order.
+    (:axiom (most_important_event_backtracking ?out_type ?out_event ?out_timestamp)
+        (and (event ?out_type ?out_event ?out_timestamp)
+             (not (and (event ?other_type ?other_event ?other_timestamp)
+                       (> ?other_timestamp ?out_timestamp)))))
+
+    // Selection remains inside the axiom; outputs propagate to the caller,
+    // which continues with fact checks, arithmetic and compound tasks.
+    (:axiom (most_important_event_best ?out_type ?out_event ?out_timestamp)
+        (and (builtin::best max ?out_timestamp
+                 (event ?out_type ?out_event ?out_timestamp))))
+)

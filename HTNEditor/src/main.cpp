@@ -401,11 +401,13 @@ ImVec4 TokenColor(const std::string& token, HTNCompilerToolingTokenKind semantic
     };
     if (semanticKind == HTNCompilerToolingTokenKind::VariableInvalid ||
         semanticKind == HTNCompilerToolingTokenKind::ConstantInvalid ||
-        semanticKind == HTNCompilerToolingTokenKind::MethodInvalid)
+        semanticKind == HTNCompilerToolingTokenKind::MethodInvalid ||
+        semanticKind == HTNCompilerToolingTokenKind::BuiltinInvalid)
         return ImVec4(1.00f, 0.30f, 0.30f, 1.0f);
     if (semanticKind == HTNCompilerToolingTokenKind::VariableValid) return ImVec4(0.95f, 0.75f, 0.35f, 1.0f);
     if (semanticKind == HTNCompilerToolingTokenKind::ConstantValid) return ImVec4(0.75f, 0.55f, 0.95f, 1.0f);
     if (semanticKind == HTNCompilerToolingTokenKind::MethodValid) return ImVec4(0.45f, 0.82f, 0.90f, 1.0f);
+    if (semanticKind == HTNCompilerToolingTokenKind::BuiltinValid) return ImVec4(0.45f, 0.82f, 0.90f, 1.0f);
     if (keywords.contains(token)) return ImVec4(0.40f, 0.75f, 1.00f, 1.0f);
     if (!token.empty() && token[0] == '?') return ImVec4(0.65f, 0.65f, 0.65f, 1.0f);
     if (!token.empty() && token[0] == '@') return ImVec4(0.65f, 0.65f, 0.65f, 1.0f);

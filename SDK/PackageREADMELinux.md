@@ -1,5 +1,13 @@
 # HTN SDK for Linux x86_64
 
+Version 2.5.0 adds selection/proximity builtins and detailed profiling with the
+generated debugger. **Migrate named list builtins to `builtin::` and deferred
+calls to `(builtin::deferred method arguments...)`.** Rebuild matching host and
+bridge for bridge revision 11, and relink domain libraries. See
+[2.5.0 release notes](docs/RELEASE_2_5_0.md),
+[source migration](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md) and
+[profiling contracts](docs/DETAILED_PROFILING.md).
+
 Optional [per-instance list allocators](docs/INSTANCE_LIST_ALLOCATOR.md) control
 owning lists and returned plans, including a safe pool with a new/delete fallback.
 [Backtracking allocators](docs/BACKTRACKING_ALLOCATOR.md) support call-local scratch
@@ -8,7 +16,7 @@ after decomposition; list allocators must outlive every referencing value.
 
 **ABI migration:** regenerate all domains and rebuild the host and runtime bridge
 together. Planner ABI revisions are 9 (plain/profiling) and 11 (debug); the runtime
-bridge revision is 10. Previous domains are rejected. Atom/list layouts are unchanged.
+bridge revision is 11. Previous domains are rejected. Atom/list layouts are unchanged.
 
 Domains use `0`/`1` for boolean matching and typed C++ `bool` arguments. Bare
 `true`/`false` are ordinary symbols; migrate old boolean literals and regenerate
@@ -34,7 +42,9 @@ C11 generated domains. System glibc/libstdc++ must be compatible with the build.
 Start with [the Linux build and consumption guide](docs/LINUX.md), section 5,
 and [the domain language reference](docs/DOMAIN_LANGUAGE.md).
 
-Four variants: DebugPlain, DebugInstrumented, ReleasePlain, ReleaseInstrumented.
+Five variants: DebugPlain, DebugInstrumented, ReleasePlain, ReleaseInstrumented
+and ReleaseProfileDetailedInstrumented. The last enables temporal profiling,
+generated debugging and execution metrics together.
 Framework and optional Integration are static libraries; RuntimeBridge is an
 optional shared library. All variants contain debug symbols. The interpreter,
 its AST nodes and its integration are excluded. SDL/ImGui and GoogleTest are not

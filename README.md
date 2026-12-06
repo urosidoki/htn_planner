@@ -27,7 +27,17 @@ The repository includes:
 - An editor, language server, hot reload example, tests and benchmarks.
 - Packageable Windows and Linux x64 SDKs with CMake integration.
 
-Version **2.4.0** is being prepared. Domains use `0`/`1` for boolean matching;
+Version **2.5.0** is being prepared. It adds `builtin::best`, `builtin::ordered`,
+`builtin::near`, and optional detailed profiling with the generated debugger.
+**Migration required:** list builtins now require `builtin::`; deferred calls use
+`(builtin::deferred method arguments...)` instead of `&method`. Unqualified old
+list names now query facts, without legacy aliases. RuntimeBridge revision 11
+requires rebuilding matching hosts/bridges and relinking domain libraries.
+See [2.5.0 release notes](docs/RELEASE_2_5_0.md) and
+[the syntax migration guide](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md).
+
+The preceding 2.4.0 update introduced per-instance list/backtracking allocators.
+Domains use `0`/`1` for boolean matching;
 bare `true`/`false` are ordinary symbols. The debugger and natvis display BOOL
 as `0`/`1`. Migrate old boolean literals and regenerate domains. Standalone
 callterm conditions continue to require a BOOL result.
@@ -111,7 +121,7 @@ bash BuildAndTestLinux.sh Debug Release Profile ProfileDetailed
 bash BuildAndValidateSDK.sh
 ```
 
-The SDK script rebuilds all four Linux variants and validates external consumers.
+The SDK script rebuilds all five Linux variants and validates external consumers.
 It reads `VERSION` unless `--version` is supplied; it does not increment the version
 or publish a release. HTNEditor is excluded on Linux while it remains experimental.
 See the [validation record](docs/LINUX_SMOKE.md) for scope and evidence.
@@ -254,9 +264,12 @@ The application owns the debugger object. Instrumented generated domains and the
 host runtime must use matching ABI definitions. See
 [Generated execution debugger](docs/GENERATED_DEBUGGER.md).
 
+SDK source validation requires Python 3 on PATH for the mandatory
+[runtime bridge audit](docs/RUNTIME_BRIDGE_AUDIT.md).
+
 ## SDK package
 
-On Windows, build and validate all eight SDK variants with:
+On Windows, build and validate all ten SDK variants with:
 
 ```bat
 BuildAndValidateSDK.bat
@@ -265,12 +278,12 @@ BuildAndValidateSDK.bat
 This command:
 
 1. Generates `HTNSDK.sln`.
-2. Builds the eight CRT, configuration and instrumentation variants.
+2. Builds the ten CRT, configuration and instrumentation variants.
 3. Creates a versioned directory and ZIP under `dist`.
 4. Extracts the package outside the source tree.
 5. Builds and runs its core, integration and dynamic-domain consumers.
 
-On Linux, `bash BuildAndValidateSDK.sh` builds the four Linux variants, creates a
+On Linux, `bash BuildAndValidateSDK.sh` builds the five Linux variants, creates a
 `.tar.gz` and SHA-256 sidecar, and validates consumers with GCC and Clang. See
 [the Linux guide](docs/LINUX.md) for dependencies and binary compatibility.
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -31,6 +32,7 @@
 #include "Hook/HTNPlanningUnit.h"
 #include "Translator/HTNGeneratedPlanner.h"
 #include "Translator/HTNGeneratedDebugger.h"
+#include "Translator/HTNGeneratedProfiling.h"
 
 #include "gtest/gtest-param-test.h"
 #include "HTNGTest.h"
@@ -51,6 +53,8 @@ extern "C" const HTNGeneratedPlannerDefinition* CreateBacktrackingPolicyFixedSma
 extern "C" const HTNGeneratedPlannerDefinition* CreateBacktrackingPolicyFixedEnoughHTN_GetDefinition(void);
 extern "C" const HTNGeneratedPlannerDefinition* CreateAAACombatNPCHTN_GetDefinition(void);
 extern "C" const HTNGeneratedPlannerDefinition* CreateNumericExpressionsHTN_GetDefinition(void);
+extern "C" const HTNGeneratedPlannerDefinition* CreateBuiltinSelectionDemoHTN_GetDefinition(void);
+extern "C" const HTNGeneratedPlannerDefinition* CreateEventSelectionPerformanceDemoHTN_GetDefinition(void);
 namespace
 {
 #ifdef HTN_MEMORY_ATOM_DIAGNOSTICS
@@ -772,6 +776,196 @@ TEST(HTNGeneratedBacktrackingPolicyTest, FixedCapacityProducesExpectedPlanWhenCa
               (std::vector<std::string>{"!step \"one\"", "!step \"two\"", "!step \"three\""}));
 }
 
+
+TEST(HTNBuiltinSelectionDemoTest, GeneratedProducesExpectedPlansForDemoWorldStates)
+{
+    struct Case { const char* Method; const char* Ties; const char* LowerOnly; };
+    const Case Cases[] = {
+        {"best_max", "!selected guard 10", "!selected guard 10"},
+        {"best_min", "!selected civilian -2", "!selected civilian -2"},
+        {"best_ties", "!selected sniper 10", "!no_eligible_winner"},
+        {"ordered_fallback", "!selected sniper 10", "!selected scout 5"},
+        {"filter_before_best", "!selected sniper 10", "!selected scout 5"},
+        {"near_position", "!within_tolerance (0 0 0) (3 4 0) 5", "!outside_tolerance"}
+    };
+    for (bool Ties : {true, false})
+    {
+        const std::string State = Ties ? "builtin_selection_demo_ties" : "builtin_selection_demo_lower_only";
+        HTNDatabaseHook GeneratedDatabase;
+        const auto StatePath = MakeTestFilePath("WorldStates", State, ".worldstate");
+        ASSERT_TRUE(GeneratedDatabase.ParseWorldStateFile(StatePath));
+        HTNPlannerHook Generated(GeneratedDatabase.GetWorldState());
+        for (const auto& Case : Cases)
+        {
+            SCOPED_TRACE(State + ":" + Case.Method);
+            HTNAtomOwner Output;
+            ASSERT_EQ(RunGeneratedPlanner(*CreateBuiltinSelectionDemoHTN_GetDefinition(),
+                GeneratedDatabase.GetWorldState(), Generated.GetCallTermBindingContext(), Case.Method, Output), HTN_DECOMPOSITION_SUCCEEDED);
+            EXPECT_EQ(FormatPlan(Output), (std::vector<std::string>{Ties ? Case.Ties : Case.LowerOnly}));
+        }
+    }
+}
+
+TEST(HTNEventSelectionDemoTest, BothGeneratedQueriesProduceTheSameCompleteReactionFor64Events)
+{
+    const std::vector<std::string> Expected = {
+        "!begin_plan react_to_event event_63", "!record_selection alarm event_63 63 37",
+        "!face_event event_63 (63 0 0)", "!raise_alert npc event_63",
+        "!move_to_event npc (63 0 0)", "!investigate_here npc (63 0 0)",
+        "!remember_event npc event_63 63", "!end_plan"
+    };
+    for (const char* Order : {"ascending", "descending"})
+    {
+        HTNDatabaseHook GeneratedDatabase;
+        const auto State = MakeTestFilePath("WorldStates", std::string("event_selection_performance_demo_") + Order, ".worldstate");
+        ASSERT_TRUE(GeneratedDatabase.ParseWorldStateFile(State));
+        HTNPlannerHook Generated(GeneratedDatabase.GetWorldState());
+        for (const char* Method : {"react_to_events_backtracking", "react_to_events_best"})
+        {
+            SCOPED_TRACE(std::string(Order) + ":" + Method);
+            HTNAtomOwner Output;
+            ASSERT_EQ(RunGeneratedPlanner(*CreateEventSelectionPerformanceDemoHTN_GetDefinition(), GeneratedDatabase.GetWorldState(),
+                Generated.GetCallTermBindingContext(), Method, Output), HTN_DECOMPOSITION_SUCCEEDED);
+            EXPECT_EQ(FormatPlan(Output), Expected);
+        }
+    }
+}
+
+TEST(HTNEventSelectionDemoTest, MeasureGeneratedQueriesWithReusedStorageAndNoDebugger)
+{
+    const auto* Definition = CreateEventSelectionPerformanceDemoHTN_GetDefinition();
+    for (const char* Order : {"ascending", "descending"})
+    {
+        HTNDatabaseHook Database;
+        ASSERT_TRUE(Database.ParseWorldStateFile(MakeTestFilePath("WorldStates",
+            std::string("event_selection_performance_demo_") + Order, ".worldstate")));
+        HTNPlannerHook Hook(Database.GetWorldState());
+        ASSERT_TRUE(Hook.SetGeneratedPlannerDefinition(Definition));
+        std::unique_ptr<void, void(*)(void*)> Storage(::operator new(Definition->execution_storage_size),
+            [](void* Value) { ::operator delete(Value); });
+        ASSERT_TRUE(Definition->initialize_execution_storage(Storage.get()));
+        HTNGeneratedPlannerContext Context{};
+        Context.world_state = &Database.GetWorldState();
+        Context.callterm_binding_context = &Hook.GetCallTermBindingContext();
+        Context.prepared_storage = Hook.GetGeneratedPreparedStorage();
+        Context.execution_storage = Storage.get();
+        Context.backtracking_mode = HTN_BACKTRACKING_ALL;
+        Context.callterm_error_policy = HTNCallTermErrorPolicy::FailSilently;
+        for (const char* Method : {"react_to_events_backtracking", "react_to_events_best"})
+        {
+            const HTNAtomOwner Call(HTNAtom::sCreateCall(HtnSymbol::sGetSymbol(Method)));
+            HTNAtomOwner Plan;
+            EXPECT_EQ(Definition->decompose_call(&Context, Call.Get(), true, Plan.Get()), HTN_DECOMPOSITION_SUCCEEDED);
+            std::vector<double> Samples;
+            for (int Batch = 0; Batch < 10; ++Batch)
+            {
+                bool Succeeded = true;
+                const auto Begin = std::chrono::steady_clock::now();
+                for (int Run = 0; Run < 10; ++Run)
+                {
+                    Plan = HTNAtomOwner();
+                    Succeeded &= Definition->decompose_call(&Context, Call.Get(), true, Plan.Get()) == HTN_DECOMPOSITION_SUCCEEDED;
+                }
+                Samples.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - Begin).count() / 10.0);
+                EXPECT_TRUE(Succeeded);
+            }
+            std::sort(Samples.begin(), Samples.end());
+            std::printf("64 events [%s] %s: median batch mean %.3f us/decomposition (100 runs, debugger off, storage reused)\n",
+                Order, Method, (Samples[4] + Samples[5]) * 0.5);
+        }
+        Definition->destroy_execution_storage(Storage.get());
+    }
+}
+
+#if defined(HTN_PROFILE_DETAILED) && defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
+TEST(HTNEventSelectionDemoTest, Compare64EventsWithTemporalProfilingAndDebugger)
+{
+    const auto* Definition = CreateEventSelectionPerformanceDemoHTN_GetDefinition();
+    for (const char* Order : {"ascending", "descending"})
+    {
+        HTNDatabaseHook Database;
+        ASSERT_TRUE(Database.ParseWorldStateFile(MakeTestFilePath("WorldStates",
+            std::string("event_selection_performance_demo_") + Order, ".worldstate")));
+        HTNPlannerHook Hook(Database.GetWorldState());
+        ASSERT_TRUE(Hook.SetGeneratedPlannerDefinition(Definition));
+        std::unique_ptr<void, void(*)(void*)> Storage(::operator new(Definition->execution_storage_size),
+            [](void* Value) { ::operator delete(Value); });
+        ASSERT_TRUE(Definition->initialize_execution_storage(Storage.get()));
+        HTNGeneratedPlannerContext Context{};
+        Context.world_state = &Database.GetWorldState();
+        Context.callterm_binding_context = &Hook.GetCallTermBindingContext();
+        Context.prepared_storage = Hook.GetGeneratedPreparedStorage();
+        Context.execution_storage = Storage.get();
+        Context.backtracking_mode = HTN_BACKTRACKING_ALL;
+        Context.callterm_error_policy = HTNCallTermErrorPolicy::FailSilently;
+        HTNGeneratedDebugger Debugger;
+        Context.debugger = &Debugger;
+        auto* Profiling = Definition->get_execution_profiling(Storage.get());
+        ASSERT_NE(Profiling, nullptr);
+        std::string ExpectedPlan;
+        for (int Mode = 0; Mode < 3; ++Mode)
+        {
+            HTNGeneratedProfiling_SetEnabled(Profiling, Mode != 0);
+            Debugger.SetEnabled(Mode == 2);
+            for (const char* Method : {"react_to_events_backtracking", "react_to_events_best"})
+            {
+                const bool IsBest = std::string_view(Method) == "react_to_events_best";
+                const HTNAtomOwner Call(HTNAtom::sCreateCall(HtnSymbol::sGetSymbol(Method)));
+                std::vector<double> Samples;
+                HTNGeneratedStructuralCounters Counters{};
+                size_t NodeCount = 0u;
+                for (int Run = 0; Run < 11; ++Run)
+                {
+                    HTNGeneratedProfiling_ResetProfile(Profiling);
+                    Debugger.Reset();
+                    HTNAtomOwner Plan;
+                    const auto Begin = std::chrono::steady_clock::now();
+                    const auto Status = Definition->decompose_call(&Context, Call.Get(), true, Plan.Get());
+                    const double Microseconds = std::chrono::duration<double, std::micro>(
+                        std::chrono::steady_clock::now() - Begin).count();
+                    ASSERT_EQ(Status, HTN_DECOMPOSITION_SUCCEEDED);
+                    const std::string Text = HTNAtomToString(*Plan.Get(), true);
+                    if (ExpectedPlan.empty()) ExpectedPlan = Text;
+                    EXPECT_EQ(Text, ExpectedPlan);
+                    if (Run != 0) Samples.push_back(Microseconds); // one warmup per mode/query
+                    HTNGeneratedProfileSample Callterms{}, Facts{};
+                    EXPECT_EQ(HTNGeneratedProfiling_GetProfileSample(Profiling, HTN_GENERATED_PROFILE_CALLTERM, &Callterms), Mode != 0);
+                    EXPECT_EQ(Callterms.calls, 0u); // this domain contains no callterms
+                    EXPECT_EQ(Callterms.nanoseconds, 0u);
+                    if (Mode != 0)
+                    {
+                        ASSERT_TRUE(HTNGeneratedProfiling_GetProfileSample(Profiling, HTN_GENERATED_PROFILE_FACT, &Facts));
+                        EXPECT_GT(Facts.nanoseconds, 0u);
+                    }
+                    ASSERT_TRUE(HTNGeneratedProfiling_GetStructuralCounters(Profiling, &Counters));
+                    NodeCount = Debugger.GetNodes().size();
+                    if (Mode != 2) EXPECT_EQ(NodeCount, 0u);
+                    else
+                    {
+                        EXPECT_GT(NodeCount, 0u);
+                        if (IsBest)
+                        {
+                            size_t Candidates = 0u;
+                            for (const auto& Node : Debugger.GetNodes())
+                            {
+                                Candidates += Node.SelectionCandidates.size();
+                                for (const auto& Candidate : Node.SelectionCandidates)
+                                    EXPECT_FALSE(Candidate.Variables.empty());
+                            }
+                            EXPECT_EQ(Candidates, 64u);
+                        }
+                    }
+                }
+                std::sort(Samples.begin(), Samples.end());
+                std::printf("64 events [%s] %s | temporal=%d debugger=%d | median %.3f us | rows=%llu nodes=%zu callterms=0\n",
+                    Order, Method, Mode != 0, Mode == 2, (Samples[4] + Samples[5]) * 0.5,
+                    static_cast<unsigned long long>(Counters.events[HTN_GENERATED_STRUCTURAL_FACT_ROW_TESTED]), NodeCount);
+            }
+        }
+        Definition->destroy_execution_storage(Storage.get());
+    }
+}
+#endif
 
 TEST_P(HTNGeneratedEquivalenceTest, GeneratedProducesExpectedResult)
 {
@@ -2419,7 +2613,7 @@ TEST(HTNGeneratedEventDebuggerTest, PreservesConstantNamesInConditionTitles)
     }
 
     ASSERT_NE(SplitNode, nullptr);
-    EXPECT_EQ(SplitNode->DisplayName, "(split_list @split_list_input ?head ?tail)");
+    EXPECT_EQ(SplitNode->DisplayName, "(builtin::split_list @split_list_input ?head ?tail)");
 
     const auto ConstantToken = std::find_if(
         SplitNode->TitleTokens.begin(),
@@ -2475,8 +2669,8 @@ TEST(HTNGeneratedEventDebuggerTest, ExplicitSplitListOperationsPreserveTheirName
         EXPECT_EQ(SplitNode->DisplayName, inExpectedTitle);
     };
 
-    CheckTitle("split_list_front_basic", "(split_list_front @split_list_input ?element ?remainder)");
-    CheckTitle("split_list_back_basic", "(split_list_back @split_list_input ?remainder ?element)");
+    CheckTitle("split_list_front_basic", "(builtin::split_list_front @split_list_input ?element ?remainder)");
+    CheckTitle("split_list_back_basic", "(builtin::split_list_back @split_list_input ?remainder ?element)");
 }
 
 TEST(HTNGeneratedEventDebuggerTest, SplitListConditionTreePreservesSourceOrderAndCompositeStructure)

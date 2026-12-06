@@ -44,3 +44,12 @@ instructions and engine integration overview.
 - [Axiom overloads and backtracking](AXIOM_OVERLOADS.md)
 
 - [Variable declaration, assignment and migration](ASSIGNMENT.md)
+
+- [2.5.0 release candidate and compatibility](RELEASE_2_5_0.md)
+- [Builtin syntax migration](RELEASE_NOTES_BUILTIN_NAMESPACE.md)
+- [Selection and proximity builtins](BUILTIN_SELECTION.md)
+- [64-event selection comparison](EVENT_SELECTION_PERFORMANCE.md)
+- [Detailed profiling with debugger](DETAILED_PROFILING.md)
+- [Runtime bridge audit and DLL validation](RUNTIME_BRIDGE_AUDIT.md)
+
+- [2.5.0 public candidate validation](VALIDATION_2_5_0.md)

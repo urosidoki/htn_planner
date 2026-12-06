@@ -1,0 +1,9 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+candidate scout 5
+candidate guard 10
+candidate sniper 10
+candidate civilian -2
+reachable scout
+agent_position (0 0 0)
+target_position (3 4 0)
+tolerance 4

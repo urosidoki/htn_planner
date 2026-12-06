@@ -1,5 +1,13 @@
 # HTN SDK
 
+Version 2.5.0 adds selection/proximity builtins and detailed profiling with the
+generated debugger. **Migrate named list builtins to `builtin::` and deferred
+calls to `(builtin::deferred method arguments...)`.** Rebuild matching host and
+bridge for bridge revision 11, and relink domain libraries. See
+[2.5.0 release notes](docs/RELEASE_2_5_0.md),
+[source migration](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md) and
+[profiling contracts](docs/DETAILED_PROFILING.md).
+
 Optional [per-instance list allocators](docs/INSTANCE_LIST_ALLOCATOR.md) control
 owning lists and returned plans, including a safe pool with a new/delete fallback.
 [Backtracking allocators](docs/BACKTRACKING_ALLOCATOR.md) support call-local scratch
@@ -8,7 +16,7 @@ after decomposition; list allocators must outlive every referencing value.
 
 **ABI migration:** regenerate all domains and rebuild the host and runtime bridge
 together. Planner ABI revisions are 9 (plain/profiling) and 11 (debug); the runtime
-bridge revision is 10. Previous domains are rejected. Atom/list layouts are unchanged.
+bridge revision is 11. Previous domains are rejected. Atom/list layouts are unchanged.
 
 Domains use `0`/`1` for boolean matching and typed C++ `bool` arguments. Bare
 `true`/`false` are ordinary symbols; migrate old boolean literals and regenerate
@@ -40,7 +48,7 @@ Windows x64, MSVC v143, C++20 clients and C11 generated domains.
 New to authoring domains? Start with the [domain language guide](docs/DOMAIN_LANGUAGE.md),
 which includes a complete example and the syntax/execution reference.
 
-The eight variant IDs combine `Static` or `Dynamic` CRT linkage, `Debug` or
+Eight standard variant IDs combine `Static` or `Dynamic` CRT linkage, `Debug` or
 `Release` CRT, and `Plain` or `Instrumented` HTN execution. For example,
 `StaticReleaseInstrumented` uses /MT and retains decomposition debugging,
 logging and domain validation. Instrumentation does not imply a Debug CRT.
@@ -78,7 +86,9 @@ All source files using these C++ interfaces and generated domains must receive
 the selected defines and runtime. Default MSVC iterator debugging is required:
 2 for Debug CRT, 0 for Release CRT. HTN_DEBUG/HTN_RELEASE describe the CRT build;
 HTN_DEBUG_DECOMPOSITION controls the debugger ABI independently. Advanced
-profiling and atom diagnostics are not enabled in these packaged variants.
+profiling is available in the opt-in Static/DynamicReleaseProfileDetailedInstrumented
+variants, together with generated debugging and execution metrics. Atom
+diagnostics are not enabled in packaged variants.
 
 `HTN::HTNTranslator` is one self-contained static-CRT Release tool, shared by
 all variants. Generated source is compiled with the consumer's selected ABI.
@@ -87,7 +97,7 @@ the host. The host owns loading, binding and unloading; modules must be unloaded
 before their bridge and before host-owned objects are destroyed.
 
 Run `ValidatePackage.cmd` to build and run Core, Integration and domain-DLL
-consumers for all eight variants using only the package. Outputs go to a unique
+consumers for all ten variants using only the package. Outputs go to a unique
 temporary directory. CMake 3.25+ and Visual Studio 2022 C++ tools are required.
 
 CMake and manifest metadata are the supported selection interfaces. Do not infer

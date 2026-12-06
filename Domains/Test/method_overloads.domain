@@ -16,14 +16,14 @@
     (:method (walk ?inp_value)
         (finish () ((!walk_done ?inp_value))))
     (:method (deferred) top_level_method
-        (empty () ((&later))))
+        (empty () ((builtin::deferred later))))
     (:method (deferred ?inp_value) top_level_method
-        (one () ((&later ?inp_value))))
+        (one () ((builtin::deferred later ?inp_value))))
     (:method (later) (empty () ((!later_zero))))
     (:method (later ?inp_value) (one () ((!later_one ?inp_value))))
     (:method (mixed) (private () ((!private_zero))))
     (:method (mixed ?inp_value) top_level_method
         (public () ((!public_one ?inp_value))))
     (:method (defer_mixed) top_level_method
-        (private_call () ((&mixed))))
+        (private_call () ((builtin::deferred mixed))))
 )

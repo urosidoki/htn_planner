@@ -1,0 +1,39 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+(:domain BuiltinSelectionDemo top_level_domain
+
+    // No callterms are required: eligibility comes from the world state.
+    (:method (best_max) top_level_method
+        (select (and (builtin::best max ?score (candidate ?target ?score)))
+            ((!selected ?target ?score))))
+
+    (:method (best_min) top_level_method
+        (select (and (builtin::best min ?score (candidate ?target ?score)))
+            ((!selected ?target ?score))))
+
+    // Only tied winners may be retried. A reachable lower score cannot win.
+    (:method (best_ties) top_level_method
+        (select (and (builtin::best max ?score (candidate ?target ?score))
+                     (reachable ?target))
+            ((!selected ?target ?score)))
+        (none () ((!no_eligible_winner))))
+
+    // A later eligibility check can reject the best and try a worse candidate.
+    (:method (ordered_fallback) top_level_method
+        (select (and (builtin::ordered max ?score (candidate ?target ?score))
+                     (reachable ?target))
+            ((!selected ?target ?score)))
+        (none () ((!no_reachable_candidate))))
+
+    // Filtering inside the query selects the best eligible candidate directly.
+    (:method (filter_before_best) top_level_method
+        (select (and (builtin::best max ?score
+                        (and (candidate ?target ?score) (reachable ?target))))
+            ((!selected ?target ?score)))
+        (none () ((!no_reachable_candidate))))
+
+    (:method (near_position) top_level_method
+        (within (and (agent_position ?from) (target_position ?to)
+                     (tolerance ?epsilon) (builtin::near ?from ?to ?epsilon))
+            ((!within_tolerance ?from ?to ?epsilon)))
+        (outside () ((!outside_tolerance))))
+)

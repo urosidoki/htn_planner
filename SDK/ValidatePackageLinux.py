@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 
-VARIANTS = ("DebugPlain", "DebugInstrumented", "ReleasePlain", "ReleaseInstrumented")
+VARIANTS = ("DebugPlain", "DebugInstrumented", "ReleasePlain", "ReleaseInstrumented", "ReleaseProfileDetailedInstrumented")
 FORBIDDEN_PATH = re.compile(r"(?:^|/)Domain/(?:Interpreter|Nodes|Parser|Loader|Semantic|Tooling)/|(?:^|/)HTNDomainHelpers\.|HTNInterpreted(?:PlannerHook|PlanningUnit)\.")
 FORBIDDEN_REFERENCE = re.compile(r"Domain[/\\](?:Interpreter|Nodes|Parser|Loader|Semantic|Tooling)[/\\]|HTNNodeVisitorContextBase|HTNInterpreted(?:PlannerHook|PlanningUnit)|Domain[/\\]HTNDomainHelpers\.h")
 
@@ -59,7 +59,8 @@ def verify_package(root):
     for artifact in receipt["artifacts"]:
         require(artifact["package_path"] in checked and digest(root / artifact["package_path"]) == artifact["sha256"],
                 f"Artifact does not match recorded build: {artifact['package_path']}")
-    require(len(receipt["artifacts"]) == 13, "Expected twelve libraries and one translator")
+    require(len(receipt["artifacts"]) == 3 * len(VARIANTS) + 1,
+            "Expected three libraries per variant and one translator")
     for header in (root / "include").rglob("*"):
         if header.is_file():
             require(not FORBIDDEN_PATH.search(header.relative_to(root).as_posix()) and
@@ -82,15 +83,17 @@ def validate(root, build, cc, cxx, jobs):
         run([*common, "-B", directory, f"-DHTN_VARIANT_VALIDATION={variant}"], build / f"{variant}-configure.log")
         run(["cmake", "--build", directory, "--parallel", jobs], build / f"{variant}-build.log")
         run(["ctest", "--test-dir", directory, "--output-on-failure"], build / f"{variant}-tests.log")
-        require(re.search(r"100% tests passed, 0 tests failed out of 5\b", (build / f"{variant}-tests.log").read_text()),
-                "Expected five passing package checks per variant")
+        expected_checks = 7 if "ProfileDetailed" in variant else 6
+        require(re.search(rf"100% tests passed, 0 tests failed out of {expected_checks}\b",
+                          (build / f"{variant}-tests.log").read_text()),
+                f"Expected {expected_checks} passing package checks for {variant}")
     run([*common, "-B", build / "unknown", "-DHTN_VARIANT_VALIDATION=UnknownVariant"],
         build / "unknown-variant.log", failure="Unknown HTN variant")
     run([*common, "-B", build / "old-stdlib-abi", "-DHTN_VARIANT_VALIDATION=ReleasePlain",
          "-DCMAKE_CXX_FLAGS=-D_GLIBCXX_USE_CXX11_ABI=0"], build / "incompatible-stdlib.log", failure="HTN requires libstdc++")
     run([*common, "-B", build / "debug-stdlib", "-DHTN_VARIANT_VALIDATION=DebugPlain",
          "-DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG"], build / "incompatible-debug-stdlib.log", failure="HTN requires libstdc++")
-    print(f"PASS: four Linux variants, 12 consumer executions, four ELF export checks, four incompatible-domain checks ({cxx}).", flush=True)
+    print(f"PASS: {len(VARIANTS)} Linux variants and profiling/debugger consumers ({cxx}).", flush=True)
     print(f"PASS: unknown variant and incompatible libstdc++ ABIs rejected. Logs: {build}", flush=True)
 
 

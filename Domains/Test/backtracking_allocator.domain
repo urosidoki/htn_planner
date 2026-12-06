@@ -18,7 +18,7 @@
     (:axiom (choose ?out_count) (and (candidate ?out_count)))
 
     (:method (deferred ?inp_count) top_level_method
-        (branch () ((&walk ?inp_count))))
+        (branch () ((builtin::deferred walk ?inp_count))))
 
     (:method (no_overflow) top_level_method
         (branch () ((!done))))

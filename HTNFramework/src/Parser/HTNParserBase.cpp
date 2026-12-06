@@ -15,8 +15,12 @@ const HTNToken* HTNParserBase::ParseToken(const HTNTokenType inTokenType, HTNPar
 {
     const uint32    Position = ioParserContext.GetPosition();
     const HTNToken* Token    = ioParserContext.GetToken(Position);
+    const HTNParserErrorCode ErrorCode = ioParserContext.GetParseErrorCode();
+    const bool HasSpecificError = ErrorCode != HTNParserErrorCode::None &&
+        ErrorCode != HTNParserErrorCode::UnexpectedToken && ErrorCode != HTNParserErrorCode::TokenOutOfBounds;
     if (!Token)
     {
+        if (HasSpecificError) return nullptr;
         const size        TokensSize       = ioParserContext.GetTokensSize();
         const std::string LastErrorMessage = std::format("Token at [{}] is out of bounds [{}]", Position, TokensSize);
         ioParserContext.SetParseError(HTNParserErrorCode::TokenOutOfBounds,
@@ -27,6 +31,9 @@ const HTNToken* HTNParserBase::ParseToken(const HTNTokenType inTokenType, HTNPar
     const HTNTokenType TokenType = Token->GetType();
     if (inTokenType != TokenType)
     {
+        // Speculative token probes must not replace a diagnosed language error
+        // (for example an unknown builtin) with a generic closing-token error.
+        if (HasSpecificError) return nullptr;
 #ifdef HTN_ENABLE_LOGGING
         const std::string LastErrorMessage =
             std::format("Token [{}] is of type [{}] instead of [{}]", Token->GetLexeme(), HTNTokenHelpers::GetTokenTypeString(Token->GetType()),

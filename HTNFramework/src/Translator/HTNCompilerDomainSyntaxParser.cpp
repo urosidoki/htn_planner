@@ -3,6 +3,7 @@
 #include "Translator/HTNCompilerDomainSyntaxParser.h"
 
 #include "Core/HTNDomainSyntax.h"
+#include "Core/HTNBuiltinSyntax.h"
 #include "Core/HtnSymbol.h"
 #include "Domain/Diagnostics/HTNDiagnosticSink.h"
 #include "Translator/HTNCompilerDomainLexer.h"
@@ -93,6 +94,21 @@ bool Is(const Form& inForm, Type inType)
     return !inForm.IsList && inForm.TokenType == inType;
 }
 
+bool HasBuiltinPrefix(const std::vector<Form>& inItems, size_t inIndex)
+{
+    return inIndex + 1u < inItems.size() && Is(inItems[inIndex], Type::IDENTIFIER) &&
+        HTNAtomGetValue<std::string>(*inItems[inIndex].Atom.Get()) == HTNBuiltinNamespace &&
+        Is(inItems[inIndex + 1u], Type::COLON);
+}
+
+bool RejectBuiltinContext(const std::vector<Form>& inItems, size_t inIndex)
+{
+    if (!HasBuiltinPrefix(inItems, inIndex)) return false;
+    ErrorRange = inItems[inIndex].Range;
+    Invalid(HTNParserErrorCode::InvalidBuiltinContext, HTNBuiltinContextDiagnostic());
+    return true;
+}
+
 std::string Name(const Form& inForm)
 {
     if (!Is(inForm, Type::IDENTIFIER))
@@ -152,7 +168,10 @@ HTNAtomOwner Literal(const Form& inForm)
 
 AST::ValuePtr Argument(const std::vector<Form>& inItems, size_t& ioIndex, uint32_t inFileIndex)
 {
+    if (RejectBuiltinContext(inItems, ioIndex)) return {};
     const Form& Head = At(inItems, ioIndex++);
+    if (Head.IsList && (RejectBuiltinContext(Head.Items, 0u) ||
+        (!Head.Items.empty() && Is(Head.Items[0], Type::CALL) && RejectBuiltinContext(Head.Items, 1u)))) return {};
     auto Result = std::make_shared<AST::Value>();
     Source(*Result, Head.Range, inFileIndex);
     if (Is(Head, Type::QUESTION_MARK) || Is(Head, Type::AT))
@@ -348,6 +367,7 @@ AST::ConditionPtr Condition(const Form& inForm, uint32_t inFileIndex)
     }
     else if (Is(Items[Index], Type::CALL))
     {
+        if (RejectBuiltinContext(Items, 1u)) return {};
         Result->Kind = AST::ConditionKind::Call;
         Result->Id = Identifier(At(Items, 1), inFileIndex);
         for (size_t I = 2; I < Items.size();)
@@ -360,23 +380,85 @@ AST::ConditionPtr Condition(const Form& inForm, uint32_t inFileIndex)
     {
         const bool IsAxiom = Is(Items[Index], Type::HASH);
         if (IsAxiom) ++Index;
+        const bool IsBuiltin = HasBuiltinPrefix(Items, Index);
+        uint32_t BuiltinOperation = HTNUnknownBuiltinCondition;
+        std::string BuiltinName;
+        if (IsBuiltin)
+        {
+            ErrorRange = Items[Index].Range;
+            if (IsAxiom)
+            {
+                Invalid(HTNParserErrorCode::InvalidBuiltinContext, HTNBuiltinContextDiagnostic());
+                return {};
+            }
+            if (Index + 3u >= Items.size() || !Is(Items[Index + 2u], Type::COLON) ||
+                !Is(Items[Index + 3u], Type::IDENTIFIER))
+            {
+                Invalid(HTNParserErrorCode::InvalidBuiltinName, HTNBuiltinNameDiagnostic());
+                return {};
+            }
+            BuiltinName = Name(Items[Index + 3u]);
+            BuiltinOperation = HTNFindBuiltinCondition(BuiltinName);
+            if (BuiltinOperation == HTNUnknownBuiltinCondition)
+            {
+                if (BuiltinName == HTNBuiltinDeferred)
+                {
+                    Invalid(HTNParserErrorCode::InvalidBuiltinContext,
+                        "Builtin '" + HTNMakeBuiltinName(HTNBuiltinDeferred) + "' is only supported in task lists");
+                    return {};
+                }
+                Invalid(HTNParserErrorCode::UnknownBuiltin, HTNUnknownBuiltinDiagnostic(BuiltinName));
+                return {};
+            }
+            if (Index + 4u < Items.size() && Is(Items[Index + 4u], Type::COLON))
+            {
+                Invalid(HTNParserErrorCode::InvalidBuiltinName, HTNBuiltinNameDiagnostic());
+                return {};
+            }
+        }
         auto [Id, Next] = QualifiedIdentifier(Items, Index, inFileIndex);
         if (Error.HasError()) return {};
         Result->Id = std::move(Id);
         Index = Next;
-        if (!IsAxiom && HTNAtomToString(Result->Id->GetValue(), false).find("::") != std::string::npos)
+        if (IsBuiltin && (BuiltinOperation == HTNBuiltinBest || BuiltinOperation == HTNBuiltinOrdered))
+        {
+            const auto FailSelection = [&]() {
+                ErrorRange = Items.front().Range;
+                Invalid(HTNParserErrorCode::InvalidBuiltinSelection, HTNBuiltinSelectionDiagnostic(BuiltinName));
+            };
+            if (Index >= Items.size() || !Is(Items[Index], Type::IDENTIFIER) ||
+                (Name(Items[Index]) != "max" && Name(Items[Index]) != "min"))
+            {
+                FailSelection();
+                return {};
+            }
+            Result->Kind = BuiltinOperation == HTNBuiltinBest ? AST::ConditionKind::Best : AST::ConditionKind::Ordered;
+            Result->Operator = Name(Items[Index++]) == "min" ? 1u : 0u;
+            if (Index >= Items.size()) { FailSelection(); return {}; }
+            Result->Arguments.push_back(Argument(Items, Index, inFileIndex));
+            if (Error.HasError()) return {};
+            if (Index + 1u != Items.size()) { FailSelection(); return {}; }
+            Result->Children.push_back(Condition(Items[Index], inFileIndex));
+            Result->Range.End = Items.back().Range.End;
+            return Result;
+        }
+        if (!IsAxiom && !IsBuiltin && HTNAtomToString(Result->Id->GetValue(), false).find("::") != std::string::npos)
             Invalid(HTNParserErrorCode::QualifiedFact, "Fact condition cannot be qualified");
         for (; Index < Items.size();)
         {
             Result->Arguments.push_back(Argument(Items, Index, inFileIndex));
             if (Error.HasError()) return {};
         }
-        const std::string IdName = HTNAtomToString(Result->Id->GetValue(), false);
-        if (!IsAxiom && (IdName == "split_list" || IdName == "split_list_front" || IdName == "split_list_back"))
+        if (IsBuiltin)
         {
-            if (Result->Arguments.size() != 3u) Invalid(HTNParserErrorCode::InvalidSplitArity, "split_list requires three arguments");
-            Result->Kind = AST::ConditionKind::Split;
-            Result->Operator = IdName == "split_list_back" ? 2u : (IdName == "split_list_front" ? 1u : 0u);
+            if (Result->Arguments.size() != 3u)
+            {
+                ErrorRange = Items.front().Range;
+                Invalid(BuiltinOperation == HTNBuiltinNear ? HTNParserErrorCode::InvalidBuiltinArity :
+                    HTNParserErrorCode::InvalidSplitArity, HTNBuiltinArityDiagnostic(BuiltinName));
+            }
+            Result->Kind = BuiltinOperation == HTNBuiltinNear ? AST::ConditionKind::Near : AST::ConditionKind::Split;
+            Result->Operator = BuiltinOperation;
             if (Result->Operator == 2u && Result->Arguments.size() == 3u)
                 std::swap(Result->Arguments[1], Result->Arguments[2]);
         }
@@ -420,8 +502,8 @@ AST::TaskPtr Task(const Form& inForm, uint32_t inFileIndex)
     }
     else if (Is(inForm.Items[Index], Type::AMPERSAND))
     {
-        Result->Kind = AST::TaskKind::Deferred;
-        ++Index;
+        Invalid(HTNParserErrorCode::LegacyDeferredSyntax, HTNLegacyDeferredDiagnostic());
+        return {};
     }
     else if (Is(inForm.Items[Index], Type::HASH))
     {
@@ -429,6 +511,29 @@ AST::TaskPtr Task(const Form& inForm, uint32_t inFileIndex)
         return {};
     }
     else Result->Kind = AST::TaskKind::Compound;
+    if (Result->Kind == AST::TaskKind::Compound && HasBuiltinPrefix(inForm.Items, Index))
+    {
+        const auto& Items = inForm.Items;
+        ErrorRange = Items[Index].Range;
+        if (Items.size() < 4u || !Is(Items[2], Type::COLON) || !Is(Items[3], Type::IDENTIFIER))
+        {
+            Invalid(HTNParserErrorCode::InvalidBuiltinName, HTNBuiltinNameDiagnostic());
+            return {};
+        }
+        if (Name(Items[3]) != HTNBuiltinDeferred)
+        {
+            Invalid(HTNParserErrorCode::InvalidBuiltinContext, HTNBuiltinContextDiagnostic());
+            return {};
+        }
+        Index = 4u;
+        Result->Kind = AST::TaskKind::Deferred;
+        if (Index >= Items.size() || !Is(Items[Index], Type::IDENTIFIER) || HasBuiltinPrefix(Items, Index))
+        {
+            Invalid(HTNParserErrorCode::InvalidDeferredTarget, HTNDeferredTargetDiagnostic());
+            return {};
+        }
+    }
+    if (RejectBuiltinContext(inForm.Items, Index)) return {};
     auto [Id, Next] = QualifiedIdentifier(inForm.Items, Index, inFileIndex);
     if (Error.HasError()) return {};
     if (Result->Kind == AST::TaskKind::Primitive &&
@@ -658,6 +763,12 @@ bool HTNParseCompilerDomainSyntax(const std::string& inSource,
     }
     outDomain.Id = Name(Root.Items[2]);
     if (Error.HasError()) return Fail();
+    if (outDomain.Id == HTNBuiltinNamespace)
+    {
+        ErrorRange = Root.Items[2].Range;
+        Invalid(HTNParserErrorCode::ReservedBuiltinNamespace, HTNReservedBuiltinNamespaceDiagnostic());
+        return Fail();
+    }
     outDomain.Range = Root.Range;
     outDomain.FileIndex = inFileIndex;
     size_t Index = 3;

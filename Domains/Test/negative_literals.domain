@@ -64,6 +64,6 @@
     )
 
     (:method (deferred) top_level_method
-        (branch () ((&emit -1.0)))
+        (branch () ((builtin::deferred emit -1.0)))
     )
 )

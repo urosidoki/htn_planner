@@ -44,7 +44,15 @@ enum class HTNParserErrorCode : uint8_t
     ExpectedIncludePath,
     UnterminatedIncludePath,
     ExpectedIncludeEnd,
-    MisplacedInclude
+    MisplacedInclude,
+    UnknownBuiltin,
+    InvalidBuiltinContext,
+    ReservedBuiltinNamespace,
+    InvalidBuiltinName,
+    InvalidBuiltinSelection,
+    InvalidBuiltinArity,
+    LegacyDeferredSyntax,
+    InvalidDeferredTarget
 };
 
 inline constexpr const char* HTNInvalidAssignmentDiagnostic = "Assignment requires a variable destination and exactly one value expression";

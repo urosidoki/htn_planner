@@ -5,6 +5,7 @@
 #include "Hook/HTNPlannerHook.h"
 #include "Hook/HTNPlanningUnit.h"
 #include "Translator/HTNGeneratedPlanner.h"
+#include "Translator/HTNGeneratedDebugger.h"
 #include "Translator/HTNRuntimeBridge.h"
 
 #include <atomic>
@@ -282,4 +283,130 @@ TEST(HTNGeneratedDynamicModuleTest, RejectsIncompatibleGeneratedDomain)
     HTNWorldState WorldState;
     HTNPlannerHook PlannerHook(WorldState);
     EXPECT_FALSE(PlannerHook.SetGeneratedPlannerDefinition(GetDefinition()));
+}
+
+TEST(HTNGeneratedDynamicModuleTest, BuiltinExecutionAndDebuggerCallbacksCrossTheSharedLibraryBoundary)
+{
+    DynamicLibrary Runtime;
+    ASSERT_TRUE(BindRuntimeBridge(Runtime));
+    const HTNHostRuntimeAPI API = HTNCreateHostRuntimeAPI();
+#define HTN_CHECK_BRIDGE_EXPORT(return_type, name, parameters, arguments) \
+    EXPECT_NE(Runtime.Find<decltype(API.name)>(#name), nullptr) << #name;
+    HTN_RUNTIME_BRIDGE_FUNCTIONS(HTN_CHECK_BRIDGE_EXPORT)
+#undef HTN_CHECK_BRIDGE_EXPORT
+
+    const auto Bind = Runtime.Find<HTNRuntimeBridgeBindFn>("HTNRuntimeBridge_Bind");
+    HTNHostRuntimeAPI Invalid = API;
+    Invalid.HTNAtomList_Clear = nullptr;
+    EXPECT_EQ(Bind(&Invalid), 0);
+#ifdef HTN_DEBUG_DECOMPOSITION
+    Invalid = API;
+    Invalid.HTNGeneratedEventDebug_SelectionCandidate = nullptr;
+    EXPECT_EQ(Bind(&Invalid), 0);
+    Invalid = API;
+    Invalid.HTNGeneratedEventDebug_NearOperands = nullptr;
+    EXPECT_EQ(Bind(&Invalid), 0);
+#endif
+    EXPECT_NE(Bind(&API), 0);
+
+    DynamicLibrary Module;
+    ASSERT_TRUE(Module.Open(ModulePath("HTNTestDomainModule")));
+    const auto GetDefinition = Module.Find<const HTNGeneratedPlannerDefinition* (*)()>(
+        "CreateBuiltinSelectionModuleHTN_GetDefinition");
+    ASSERT_NE(GetDefinition, nullptr);
+    {
+        HTNDatabaseHook Database;
+        HTNPlannerHook Hook(Database.GetWorldState());
+        ASSERT_TRUE(Hook.SetGeneratedPlannerDefinition(GetDefinition()));
+        auto& World = Database.GetWorldState();
+        World.SetFactRegistry(&Hook.GetFactRegistry());
+        const auto* Scout = HtnSymbol::sGetSymbol("scout");
+        const auto* Guard = HtnSymbol::sGetSymbol("guard");
+        const auto* Sniper = HtnSymbol::sGetSymbol("sniper");
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("candidate"), Scout, 5));
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("candidate"), Guard, 10));
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("candidate"), Sniper, 10));
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("reachable"), Scout));
+#ifdef HTN_DEBUG_DECOMPOSITION
+        HTNGeneratedDebugger Debugger;
+        Debugger.SetEnabled(true);
+#endif
+        HTNPlanningUnit Unit(Database, Hook, "best_max");
+#ifdef HTN_DEBUG_DECOMPOSITION
+        Unit.SetGeneratedDebugger(&Debugger);
+#endif
+        Unit.SetBacktrackingMode(HTN_BACKTRACKING_ALL);
+        Unit.GetExecutionContext().CallTermErrorPolicy = HTNCallTermErrorPolicy::FailSilently;
+        for (const auto* Method : {"best_max", "best_ties", "ordered_fallback"})
+        {
+            SCOPED_TRACE(Method);
+#ifdef HTN_DEBUG_DECOMPOSITION
+            Debugger.Reset();
+#endif
+            ASSERT_EQ(Unit.DecomposeTopLevelMethod(HtnSymbol::sGetSymbol(Method)), HTN_DECOMPOSITION_SUCCEEDED);
+            ASSERT_EQ(Unit.GetCurrentPlan().size(), 1u);
+            EXPECT_EQ(HTNGetTaskHead(Unit.GetCurrentPlan().front())->GetString(),
+                std::string(Method) == "best_ties" ? "!no_eligible_winner" : "!selected");
+            if (std::string(Method) != "best_ties")
+                EXPECT_EQ(HTNAtomGetValue<const HtnSymbol*>(HTNGetTaskArgument(Unit.GetCurrentPlan().front(), 0u)),
+                    std::string(Method) == "best_max" ? Guard : Scout);
+#ifdef HTN_DEBUG_DECOMPOSITION
+            std::size_t Candidates = 0, Attempts = 0;
+            for (const auto& Node : Debugger.GetNodes())
+            {
+                Candidates += Node.SelectionCandidates.size();
+                if (Node.SelectionCandidates.empty()) continue;
+                Attempts += Debugger.GetSelectionAttempts(Node).size();
+                EXPECT_GT(Node.Source.Line, 0u);
+                EXPECT_GT(Node.Source.Column, 0u);
+                EXPECT_NE(Node.Source.DomainPath.find("builtin_selection_demo.domain"), std::string::npos);
+                for (const auto& Candidate : Node.SelectionCandidates)
+                {
+                    ASSERT_TRUE(HTNAtomIsType<int32>(*Candidate.Key.Get()));
+                    bool HasTarget = false, HasScore = false;
+                    for (const auto& Variable : Candidate.Variables)
+                    {
+                        EXPECT_FALSE(Variable.Name.empty());
+                        if (HTNAtomIsType<const HtnSymbol*>(*Variable.Value.Get()))
+                        {
+                            const auto* Value = HTNAtomGetValue<const HtnSymbol*>(*Variable.Value.Get());
+                            HasTarget |= Value == Scout || Value == Guard || Value == Sniper;
+                        }
+                        if (HTNAtomIsType<int32>(*Variable.Value.Get()))
+                            HasScore |= HTNAtomGetValue<int32>(*Variable.Value.Get()) == HTNAtomGetValue<int32>(*Candidate.Key.Get());
+                    }
+                    EXPECT_TRUE(HasTarget);
+                    EXPECT_TRUE(HasScore);
+                }
+            }
+            EXPECT_EQ(Candidates, 3u);
+            EXPECT_EQ(Attempts, std::string(Method) == "best_max" ? 1u :
+                (std::string(Method) == "best_ties" ? 2u : 3u));
+#endif
+        }
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("agent_position"), 1.0f));
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("target_position"), 1.25f));
+        ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("tolerance"), 0.5f));
+#ifdef HTN_DEBUG_DECOMPOSITION
+        Debugger.Reset();
+#endif
+        ASSERT_EQ(Unit.DecomposeTopLevelMethod(HtnSymbol::sGetSymbol("near_position")), HTN_DECOMPOSITION_SUCCEEDED);
+        ASSERT_EQ(Unit.GetCurrentPlan().size(), 1u);
+        EXPECT_EQ(HTNGetTaskHead(Unit.GetCurrentPlan().front())->GetString(), "!within_tolerance");
+#ifdef HTN_DEBUG_DECOMPOSITION
+        std::size_t NearNodes = 0;
+        for (const auto& Node : Debugger.GetNodes())
+        {
+            if (Node.NearOperands.empty()) continue;
+            ++NearNodes;
+            ASSERT_EQ(Node.NearOperands.size(), 3u);
+            EXPECT_EQ(HTNAtomGetValue<float>(*Node.NearOperands[0].Get()), 1.0f);
+            EXPECT_EQ(HTNAtomGetValue<float>(*Node.NearOperands[1].Get()), 1.25f);
+            EXPECT_EQ(HTNAtomGetValue<float>(*Node.NearOperands[2].Get()), 0.5f);
+            EXPECT_GT(Node.Source.Line, 0u);
+            EXPECT_GT(Node.Source.Column, 0u);
+        }
+        EXPECT_EQ(NearNodes, 1u);
+#endif
+    } // Destroy host-owned plans, snapshots and execution storage before unloading.
 }

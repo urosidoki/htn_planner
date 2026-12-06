@@ -1,0 +1,37 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+
+(:domain builtin_namespace top_level_domain
+    (:constants
+        (items (10 20 30))
+    )
+
+    (:axiom (split_list_front ?out_first ?out_rest)
+        (and (builtin::split_list_front @items ?out_first ?out_rest))
+    )
+
+    (:method (run) top_level_method
+        (ready
+            (and
+                // These are ordinary fact names, even with one argument.
+                (split_list 7)
+                (split_list_front 8)
+                (split_list_front 1 2 3)
+                (split_list_back 9)
+                (#split_list_front ?first ?rest)
+                (builtin::split_list_back ?rest ?prefix ?last)
+                (builtin::split_list @items 10 (20 30))
+                (call split_list_back)
+                (== (+ 1 1) 2)
+            )
+            (
+                (!result ?first ?prefix ?last split_list split_list_front split_list_back builtin best max)
+                (split_list_front)
+                (builtin::deferred split_list_front)
+            )
+        )
+    )
+
+    (:method (split_list_front)
+        (ready () ((!ordinary_method)))
+    )
+)

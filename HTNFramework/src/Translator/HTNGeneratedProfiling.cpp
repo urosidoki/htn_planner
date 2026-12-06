@@ -222,7 +222,8 @@ extern "C" int HTNGeneratedProfiling_GetProfileSample(const HTNGeneratedProfilin
                                                         HTNGeneratedProfileSample* outSample)
 {
 #ifdef HTN_PROFILE_DETAILED
-    if (!inState || !outSample || inCategory >= HTN_GENERATED_PROFILE_CATEGORY_COUNT)
+    if (outSample) *outSample = {};
+    if (!inState || !inState->ProfilingEnabled || !outSample || inCategory >= HTN_GENERATED_PROFILE_CATEGORY_COUNT)
         return 0;
     const auto& Bucket = inState->Profile[inCategory];
     outSample->nanoseconds = Bucket.Nanoseconds;

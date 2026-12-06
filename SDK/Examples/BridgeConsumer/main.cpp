@@ -3,6 +3,7 @@
 #include "HTNPlanner.h"
 #include "Translator/HTNRuntimeBridge.h"
 #include "Core/HTNAtomListAllocator.h"
+#include "Core/HTNTask.h"
 #include <cstdio>
 #include <cstring>
 
@@ -53,6 +54,10 @@ static bool RunCoverage(GetDefinitionFn inGet)
     World.SetFactRegistry(&Facts);
     if (!World.WriteFact(HtnSymbol::sGetSymbol("candidate"), 1) ||
         !World.WriteFact(HtnSymbol::sGetSymbol("candidate"), 2)) return false;
+    HTNAtomOwner Payload;
+    Payload.PushBackElementToList(HTNAtomOwner(HtnSymbol::sGetSymbol("selection")));
+    for (int Value : {2, 3, 2}) Payload.PushBackElementToList(HTNAtomOwner(Value));
+    if (!World.WriteFact(HtnSymbol::sGetSymbol("record"), Payload)) return false;
     int Calls = 0;
     HTNCallTermRegistry Registry;
     Registry.Bind("probe", [&Calls](const HTNCallTermArguments&) { ++Calls; return HTNAtomOwner(true); });
@@ -122,6 +127,34 @@ static bool RunCoverage(GetDefinitionFn inGet)
         HTNAtomOwner LaterPlan;
         Valid = Valid && Definition->decompose_call(&Context, Later.Get(), 0, LaterPlan.Get()) == HTN_DECOMPOSITION_SUCCEEDED &&
             HTNAtom_GetListSize(LaterPlan.Get()) == 1;
+        HTNAtomOwner Builtins(HTNAtom::sCreateCall(HtnSymbol::sGetSymbol("builtins"))), BuiltinsPlan;
+#ifdef HTN_DEBUG_DECOMPOSITION
+        Debugger.Reset();
+#endif
+        Valid = Valid && Definition->decompose_call(&Context, Builtins.Get(), 1, BuiltinsPlan.Get()) == HTN_DECOMPOSITION_SUCCEEDED &&
+            HTNAtomToString(*BuiltinsPlan.Get(), true) == "((!builtins (selection 2 3 2)) (&later (selection 2 3 2)))";
+#ifdef HTN_DEBUG_DECOMPOSITION
+        std::size_t Candidates = 0, Near = 0;
+        for (const auto& Node : Debugger.GetNodes())
+        {
+            Candidates += Node.SelectionCandidates.size();
+            for (const auto& Candidate : Node.SelectionCandidates)
+                Valid = Valid && !Candidate.Variables.empty();
+            if (!Node.NearOperands.empty())
+            {
+                ++Near;
+                Valid = Valid && Node.NearOperands.size() == 3u && Node.Source.Line > 0 && Node.Source.Column > 0;
+            }
+        }
+        Valid = Valid && Candidates == 4u && Near == 1u;
+#endif
+        if (Valid)
+        {
+            const auto* Step = HTNAtom_GetListElement(BuiltinsPlan.Get(), 1);
+            HTNAtomOwner DeferredCall = HTNMakeCallFromDeferredPlanStep(HTNAtomOwner(*Step)), DeferredPlan;
+            Valid = Definition->decompose_call(&Context, DeferredCall.Get(), 0, DeferredPlan.Get()) == HTN_DECOMPOSITION_SUCCEEDED &&
+                HTNAtomToString(*DeferredPlan.Get(), true) == "((!later (selection 2 3 2)))";
+        }
     }
     if (ExecutionReady) Definition->destroy_execution_storage(Execution);
     if (PreparedReady) Definition->destroy_prepared_storage(Prepared);

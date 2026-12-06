@@ -29,8 +29,8 @@
         (fallback () ((!fallback ?inp_value))))
     (:method (never))
     (:method (deferred) top_level_method
-        (later () ((&shared 7) (&SharedBase::shared 8)
-                   (&choose 9) (&SharedImplementations::choose 10) (&choose 11 12))))
+        (later () ((builtin::deferred shared 7) (builtin::deferred SharedBase::shared 8)
+                   (builtin::deferred choose 9) (builtin::deferred SharedImplementations::choose 10) (builtin::deferred choose 11 12))))
     (:method (error_plain) top_level_method (one () ((report_error))))
     (:method (error_qualified) top_level_method (one () ((SharedBase::report_error))))
     // These client entries have no callers in the domain. Both arities must stay.
@@ -47,6 +47,6 @@
     (:method (dead_cycle_a) (one () ((dead_cycle_b))))
     (:method (dead_cycle_b) (one () ((dead_cycle_a))))
     // Retain the pre-existing external dispatch contract for every deferred target.
-    (:method (dead_deferred_source) (one () ((&deferred_only 42))))
+    (:method (dead_deferred_source) (one () ((builtin::deferred deferred_only 42))))
     (:method (deferred_only ?inp_value) (one () ((!deferred_only ?inp_value))))
 )

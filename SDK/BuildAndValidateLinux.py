@@ -49,6 +49,9 @@ def main():
     build_id = uuid.uuid4().hex
     work = root / "build" / "sdk-linux" / build_id
     work.mkdir(parents=True)
+    run([sys.executable, root / "SDK/AuditRuntimeBridge.py", "--root", root], work / "runtime-bridge-audit.log")
+    run([sys.executable, "-m", "unittest", "discover", "-s", root / "SDK/tests",
+         "-p", "test_runtime_bridge_audit.py"], work / "runtime-bridge-audit-tests.log", cwd=root)
     compiler_version = subprocess.check_output([cxx, "--version"], text=True).splitlines()[0]
     toolset = "clang" if "clang" in compiler_version.lower() else "gcc"
     run([premake, "--sdk", f"--cc={toolset}", "gmake"], work / "premake.log", cwd=root)
@@ -71,6 +74,9 @@ def main():
         defines = ["HTN_DEBUG" if debug else "HTN_RELEASE", "_DEBUG" if debug else "NDEBUG"]
         if instrumented:
             defines += ["HTN_ENABLE_LOGGING", "HTN_VALIDATE_DOMAIN", "HTN_DEBUG_DECOMPOSITION"]
+        detailed = "ProfileDetailed" in variant
+        if detailed:
+            defines += ["HTN_PROFILE", "HTN_PROFILE_DETAILED", "HTN_GENERATED_EXECUTION_PROFILING"]
         # Remove archives too: ar can retain obsolete members after a source is removed.
         run(["make", "-C", "build/sdk", f"config={variant.lower()}", "clean"], work / f"{variant}-clean.log", cwd=root)
         run(["make", "-C", "build/sdk", "-B", f"-j{args.jobs}", f"config={variant.lower()}", f"CC={cc}", f"CXX={cxx}"],
@@ -83,6 +89,7 @@ def main():
         require(not re.search(r"HTNDomainInterpreter|HTNNodeVisitor|HTNInterpretedPlanner|HTNInterpretedPlanningUnit", symbols),
                 f"Interpreter symbols in {variant}")
         variants.append(dict(id=variant, runtime_configuration="Debug" if debug else "Release", instrumentation=instrumented,
+                             profile_detailed=detailed, execution_profiling=detailed,
                              optimization="off" if debug else "full", symbols=True, defines=defines,
                              generated_planner_abi=f"0x{planner_abi:08X}", runtime_bridge_abi=f"0x{bridge_abi:08X}"))
     stage = work / name
@@ -123,7 +130,9 @@ def main():
                      "LINUX_SMOKE.md", "RELEASE_2_0_0.md", "RELEASE_NOTES_AXIOM_ASSIGNMENTS.md",
                      "RELEASE_NOTES_BOOLEAN_CALLTERMS.md", "RELEASE_NOTES_GENERATED_DEBUGGER.md", "RELEASE_NOTES_NESTED_CALLS.md",
                      "RELEASE_NOTES_WRITE_FACT.md", "INSTANCE_LIST_ALLOCATOR.md",
-                     "BACKTRACKING_ALLOCATOR.md", "RELEASE_NOTES_INSTANCE_ALLOCATOR.md"):
+                     "BACKTRACKING_ALLOCATOR.md", "RELEASE_NOTES_INSTANCE_ALLOCATOR.md",
+                     "DETAILED_PROFILING.md", "RELEASE_2_5_0.md", "BUILTIN_SELECTION.md",
+                     "RELEASE_NOTES_BUILTIN_NAMESPACE.md", "EVENT_SELECTION_PERFORMANCE.md"):
         copy(root / "docs" / filename, f"docs/{filename}")
     for source in (root / "SDK/Examples").rglob("*"):
         if source.is_file() and source.suffix in (".cpp", ".domain", ".txt", ".cmake", ".py"):

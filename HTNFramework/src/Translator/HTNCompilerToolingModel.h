@@ -19,7 +19,9 @@ enum class HTNCompilerToolingTokenKind
     ConstantValid,
     ConstantInvalid,
     MethodValid,
-    MethodInvalid
+    MethodInvalid,
+    BuiltinValid,
+    BuiltinInvalid
 };
 
 struct HTNCompilerToolingDefinition

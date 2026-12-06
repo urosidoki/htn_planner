@@ -16,8 +16,11 @@ if not objects:
     sys.exit("No domain objects to inspect")
 required = set().union(*(symbols("-u", path) for path in objects))
 numeric = set().union(*(symbols("-u", path) for path in objects if "coverage.generated" in path.name))
-if not {"HTNAtom_SetInt", "HTNAtom_SetFloat"} <= numeric:
-    sys.exit("Numeric regression fixture lost its bridge references")
+expected = {"HTNAtom_SetInt", "HTNAtom_SetFloat", "HTNAtomList_Clear"}
+if "--instrumented" in sys.argv[3:]:
+    expected |= {"HTNGeneratedEventDebug_SelectionCandidate", "HTNGeneratedEventDebug_NearOperands"}
+if not expected <= numeric:
+    sys.exit(f"Coverage fixture lost bridge references: {sorted(expected - numeric)}")
 exports = symbols("-D", "--defined-only", sys.argv[2])
 if not required or required - exports:
     sys.exit(f"Missing bridge exports: {sorted(required - exports)}")

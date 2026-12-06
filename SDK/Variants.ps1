@@ -14,6 +14,8 @@ $HTNVariants = @(foreach ($linkage in @('Static', 'Dynamic')) {
                 runtime_linkage = $linkage.ToLowerInvariant()
                 runtime_configuration = $crt
                 instrumentation = $instrumented
+                profile_detailed = $false
+                execution_profiling = $false
                 msvc_runtime_library = $runtime
                 iterator_debug_level = $(if ($crt -eq 'Debug') { 2 } else { 0 })
                 optimization = $(if ($crt -eq 'Debug') { 'off' } else { 'full' })
@@ -23,3 +25,21 @@ $HTNVariants = @(foreach ($linkage in @('Static', 'Dynamic')) {
         }
     }
 })
+
+foreach ($linkage in @('Static', 'Dynamic')) {
+    $HTNVariants += [ordered]@{
+        id = "${linkage}ReleaseProfileDetailedInstrumented"
+        runtime_linkage = $linkage.ToLowerInvariant()
+        runtime_configuration = 'Release'
+        instrumentation = $true
+        profile_detailed = $true
+        execution_profiling = $true
+        msvc_runtime_library = $(if ($linkage -eq 'Static') { 'MultiThreaded' } else { 'MultiThreadedDLL' })
+        iterator_debug_level = 0
+        optimization = 'full'
+        symbols = $true
+        defines = @('HTN_RELEASE', 'NDEBUG', 'HTN_PROFILE',
+            'HTN_PROFILE_DETAILED', 'HTN_GENERATED_EXECUTION_PROFILING',
+            'HTN_ENABLE_LOGGING', 'HTN_VALIDATE_DOMAIN', 'HTN_DEBUG_DECOMPOSITION')
+    }
+}

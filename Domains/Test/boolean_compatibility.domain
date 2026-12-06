@@ -59,7 +59,7 @@
     )
 
     (:method (deferred) top_level_method
-        (branch () ((&later 1)))
+        (branch () ((builtin::deferred later 1)))
     )
 
     (:method (later ?inp_flag)

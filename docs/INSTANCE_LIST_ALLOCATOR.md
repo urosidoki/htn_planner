@@ -16,7 +16,7 @@ execution. The interpreter does not use this field.
 | Returned plan, task argument lists and deferred argument lists | Configured allocator, recursively |
 | Runtime list expressions, including nested lists and evaluated call results | Configured allocator, recursively |
 | Copies into variables, snapshots, axiom/compound inputs and outputs | Configured allocator for owning list payloads |
-| Owning results of `split_list_front` / `split_list_back` | Configured allocator, including nested elements |
+| Owning results of `builtin::split_list_front` / `builtin::split_list_back` | Configured allocator, including nested elements |
 | Fixed variable, snapshot and call-frame arrays | Existing generated execution storage |
 | Prepared literal lists | Existing prepared storage; owning copies use the configured allocator |
 | Overflow continuation containers | Optional separate `backtracking_allocator`; owning list payloads still use `list_allocator` |

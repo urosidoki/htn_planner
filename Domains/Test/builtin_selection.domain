@@ -1,0 +1,73 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+(:domain BuiltinSelection top_level_domain
+    (:axiom (candidates ?out_id ?out_score)
+        (and (candidate ?out_id ?out_score)))
+
+    (:axiom (select ?io_id ?out_score)
+        (and (builtin::best max ?out_score (candidate ?io_id ?out_score))))
+
+    (:method (best_max) top_level_method
+        (ready (and (builtin::best max ?score (candidate ?id ?score))) ((!result ?id ?score))))
+    (:method (best_min) top_level_method
+        (ready (and (builtin::best min ?score (candidate ?id ?score))) ((!result ?id ?score))))
+    (:method (best_retry) top_level_method
+        (ready (and (builtin::best max (call score ?score) (candidate ?id ?score))
+                    (call accept ?id)) ((!result ?id ?score))))
+    (:method (outer_retry) top_level_method
+        (ready (and (group ?group)
+                    (builtin::best max (call score ?score) (group_candidate ?group ?id ?score))
+                    (call accept ?id)) ((!result ?id ?score))))
+    (:method (ordered_max) top_level_method
+        (ready (and (builtin::ordered max (call score ?score) (candidate ?id ?score))
+                    (call accept ?id)) ((!result ?id ?score))))
+    (:method (ordered_min) top_level_method
+        (ready (and (builtin::ordered min (+ ?score 1) (candidate ?id ?score))
+                    (call accept ?id)) ((!result ?id ?score))))
+    (:method (filter_inside) top_level_method
+        (ready (and (builtin::best max ?score (and (candidate ?id ?score) (< ?score 10)))) ((!result ?id ?score))))
+    (:method (filter_outside) top_level_method
+        (ready (and (builtin::best max ?score (candidate ?id ?score)) (< ?score 10)) ((!result ?id ?score))))
+    (:method (axiom_candidates) top_level_method
+        (ready (and (builtin::ordered max ?score (#candidates ?id ?score))
+                    (call accept ?id)) ((!result ?id ?score))))
+    (:method (axiom_bound_io ?inp_id) top_level_method
+        (ready (and (#select ?inp_id ?score)) ((!result ?inp_id ?score))))
+    (:method (axiom_unbound_io) top_level_method
+        (ready (and (#select ?id ?score)) ((!result ?id ?score))))
+    (:method (nested) top_level_method
+        (ready (and (builtin::best min ?score
+                      (builtin::ordered max ?score (candidate ?id ?score)))) ((!result ?id ?score))))
+    (:method (assigned_key) top_level_method
+        (ready (and (builtin::best max ?key (and (candidate ?id ?score) (= ?key (- 0 ?score)))))
+            ((!result ?id ?key))))
+    (:method (alternatives) top_level_method
+        (ready (and (builtin::best max ?score (alt (= ?score 2) (= ?score 7)))) ((!result ?score))))
+    (:method (empty) top_level_method
+        (ready (and (builtin::best max ?score (empty_candidate ?id ?score))) ((!result ?id ?score))))
+    (:method (invalid_key ?inp_key) top_level_method
+        (ready (and (builtin::best max ?inp_key (candidate ?id ?score))) ((!result ?id ?score))))
+    (:method (unbound_key) top_level_method
+        (ready (and (builtin::best max ?score (alt (= ?score 2) (and)))) ((!result ?score))))
+    (:method (failed_key) top_level_method
+        (ready (and (builtin::best max (call fail_key) (candidate ?id ?score))) ((!result ?id ?score))))
+    (:method (restore) top_level_method
+        (ready (and (alt (and (builtin::best max ?score (candidate ?id ?score)) (== ?score -100))
+                         (and (= ?id 99) (= ?score 42)))) ((!result ?id ?score))))
+    (:method (not_selection) top_level_method
+        (ready (and (not (builtin::best max ?score (empty_candidate ?id ?score)))) ((!result))))
+    (:method (list_values) top_level_method
+        (ready (and (builtin::ordered max ?score
+                      (and (candidate ?id ?score) (= ?payload (call payload ?id ?score))))
+                    (call accept ?id)) ((!result ?id ?payload))))
+    (:method (near ?inp_left ?inp_right ?inp_epsilon) top_level_method
+        (ready (and (builtin::near ?inp_left ?inp_right ?inp_epsilon)) ((!result))))
+    (:method (near_expressions) top_level_method
+        (ready (and (builtin::near (+ 1 2) (call score 4) 1)
+                    (builtin::near (0 0) (3 4) (+ 2 3))) ((!result))))
+    (:method (near_failed) top_level_method
+        (ready (and (builtin::near (call fail_key) (call score 1) 1)) ((!result))))
+    (:method (deferred) top_level_method
+        (ready () ((builtin::deferred deferred_select))))
+    (:method (deferred_select)
+        (ready (and (builtin::best max ?score (candidate ?id ?score))) ((!result ?id ?score))))
+)

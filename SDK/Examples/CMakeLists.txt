@@ -2,6 +2,37 @@ cmake_minimum_required(VERSION 3.25)
 project(HTNPackageConsumers LANGUAGES C CXX)
 find_package(HTN CONFIG REQUIRED PATHS "${HTN_DIR}" NO_DEFAULT_PATH)
 enable_testing()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Profiling/example.generated.c"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/Profiling"
+    COMMAND HTN::HTNTranslator "${CMAKE_CURRENT_SOURCE_DIR}/ProfilingConsumer/example.domain"
+        CreateProfilingConsumerHTN "${CMAKE_CURRENT_BINARY_DIR}/Profiling" --runtime-backtracking-support=enabled
+    DEPENDS HTN::HTNTranslator "${CMAKE_CURRENT_SOURCE_DIR}/ProfilingConsumer/example.domain" VERBATIM)
+add_library(ProfilingDomainModule SHARED "${CMAKE_CURRENT_BINARY_DIR}/Profiling/example.generated.c")
+target_compile_definitions(ProfilingDomainModule PRIVATE HTN_GENERATED_MODULE_EXPORTS)
+target_link_libraries(ProfilingDomainModule PRIVATE HTN::HTNRuntimeBridge)
+htn_configure_target(ProfilingDomainModule)
+add_executable(ProfilingConsumer ProfilingConsumer/main.cpp)
+target_link_libraries(ProfilingConsumer PRIVATE HTN::HTNFramework)
+htn_configure_target(ProfilingConsumer)
+add_dependencies(ProfilingConsumer ProfilingDomainModule)
+add_custom_command(TARGET ProfilingConsumer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:HTN::HTNRuntimeBridge>" "$<TARGET_FILE_DIR:ProfilingConsumer>" VERBATIM)
+add_test(NAME ProfilingConsumer COMMAND ProfilingConsumer "$<TARGET_FILE:ProfilingDomainModule>" "$<TARGET_FILE:HTN::HTNRuntimeBridge>")
+
+# A detailed host must reject a domain built without temporal profiling.
+if(HTN_VARIANT_VALIDATION MATCHES "ProfileDetailed")
+    add_library(NonTemporalDomainModule SHARED "${CMAKE_CURRENT_BINARY_DIR}/Profiling/example.generated.c")
+    target_compile_definitions(NonTemporalDomainModule PRIVATE HTN_GENERATED_MODULE_EXPORTS)
+    target_link_libraries(NonTemporalDomainModule PRIVATE HTN::HTNRuntimeBridge)
+    set_property(TARGET NonTemporalDomainModule PROPERTY HTN_ALLOW_INCOMPATIBLE_DOMAIN_TEST TRUE)
+    htn_configure_target(NonTemporalDomainModule)
+    if(MSVC)
+        target_compile_options(NonTemporalDomainModule PRIVATE /UHTN_PROFILE_DETAILED)
+    else()
+        target_compile_options(NonTemporalDomainModule PRIVATE -UHTN_PROFILE_DETAILED)
+    endif()
+    add_test(NAME NonTemporalDomainABI COMMAND ProfilingConsumer "$<TARGET_FILE:NonTemporalDomainModule>" "$<TARGET_FILE:HTN::HTNRuntimeBridge>" --expect-incompatible)
+endif()
 foreach(kind Core Integration)
     set(generated "${CMAKE_CURRENT_BINARY_DIR}/${kind}")
     add_custom_command(OUTPUT "${generated}/example.generated.c"
@@ -33,10 +64,7 @@ add_dependencies(DomainModule CoreConsumer)
 target_compile_definitions(DomainModule PRIVATE HTN_GENERATED_MODULE_EXPORTS)
 target_link_libraries(DomainModule PRIVATE HTN::HTNRuntimeBridge)
 htn_configure_target(DomainModule)
-if(UNIX)
-    # Reject unresolved runtime functions while linking the domain itself.
-    target_link_options(DomainModule PRIVATE -Wl,-z,defs)
-endif()
+
 add_executable(BridgeConsumer BridgeConsumer/main.cpp)
 target_link_libraries(BridgeConsumer PRIVATE HTN::HTNFramework)
 htn_configure_target(BridgeConsumer)
@@ -57,6 +85,14 @@ add_custom_command(TARGET BridgeConsumer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:HTN::HTNRuntimeBridge>" "$<TARGET_FILE_DIR:BridgeConsumer>"
     VERBATIM)
 add_test(NAME BridgeConsumer COMMAND BridgeConsumer "$<TARGET_FILE:DomainModule>" "$<TARGET_FILE:HTN::HTNRuntimeBridge>")
+set(_bridge_symbols_args)
+if(HTN_VARIANT_VALIDATION MATCHES "Instrumented$")
+    if(WIN32)
+        list(APPEND _bridge_symbols_args -Instrumented)
+    else()
+        list(APPEND _bridge_symbols_args --instrumented)
+    endif()
+endif()
 if(WIN32)
 get_filename_component(_linker_dir "${CMAKE_LINKER}" DIRECTORY)
 add_test(NAME BridgeSymbols COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass
@@ -64,13 +100,13 @@ add_test(NAME BridgeSymbols COMMAND powershell.exe -NoProfile -ExecutionPolicy B
     -ObjectRoot "${CMAKE_CURRENT_BINARY_DIR}/DomainModule.dir/$<CONFIG>"
     -Bridge "$<TARGET_FILE:HTN::HTNRuntimeBridge>"
     -ImportLibrary "$<TARGET_LINKER_FILE:HTN::HTNRuntimeBridge>"
-    -Dumpbin "${_linker_dir}/dumpbin.exe")
+    -Dumpbin "${_linker_dir}/dumpbin.exe" ${_bridge_symbols_args})
 else()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME BridgeSymbols COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/ValidateBridgeSymbols.py"
     "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/DomainModule.dir"
-    "$<TARGET_FILE:HTN::HTNRuntimeBridge>")
+    "$<TARGET_FILE:HTN::HTNRuntimeBridge>" ${_bridge_symbols_args})
 endif()
 add_library(IncompatibleDomainModule SHARED "${CMAKE_CURRENT_BINARY_DIR}/Core/example.generated.c")
 add_dependencies(IncompatibleDomainModule CoreConsumer)
@@ -82,9 +118,8 @@ endif()
 target_compile_definitions(IncompatibleDomainModule PRIVATE HTN_GENERATED_MODULE_EXPORTS
     HTN_GENERATED_PLANNER_ABI_VERSION=${_previous_planner_abi})
 target_link_libraries(IncompatibleDomainModule PRIVATE HTN::HTNRuntimeBridge)
-if(UNIX)
-    target_link_options(IncompatibleDomainModule PRIVATE -Wl,-z,defs)
-endif()
+
+set_property(TARGET IncompatibleDomainModule PROPERTY HTN_ALLOW_INCOMPATIBLE_DOMAIN_TEST TRUE)
 htn_configure_target(IncompatibleDomainModule)
 add_test(NAME IncompatibleDomainABI COMMAND BridgeConsumer "$<TARGET_FILE:IncompatibleDomainModule>"
     "$<TARGET_FILE:HTN::HTNRuntimeBridge>" --expect-incompatible)
@@ -97,3 +132,15 @@ if(HTN_VALIDATE_NEGATIVE_CASES AND WIN32)
     htn_configure_target(RuntimeMismatch)
     set_property(TARGET RuntimeMismatch PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDebugDLL)
 endif()
+
+# Apply strict resolution to EVERY shared domain, including profiling and ABI
+# negative fixtures. A new DLL target inherits this gate automatically.
+get_property(_consumer_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_target IN LISTS _consumer_targets)
+    get_target_property(_type ${_target} TYPE)
+    if(_type STREQUAL "SHARED_LIBRARY")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_link_options(${_target} PRIVATE -Wl,-z,defs)
+        endif()
+    endif()
+endforeach()

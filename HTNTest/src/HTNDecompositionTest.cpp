@@ -365,7 +365,7 @@ TEST(HTNDeferredCallTest, GeneratedDispatchIncludesDeferredTargetWithoutMakingIt
     (:method (run) top_level_method
         (branch
             ()
-            ((&later 7))
+            ((builtin::deferred later 7))
         )
     )
     (:method (later ?inp_value)
@@ -1603,7 +1603,7 @@ TEST(HTNMethodOverloadValidationTest, RejectsDuplicateSignaturesAndMissingAritie
         {"(:domain Bad top_level_domain (:method (run) top_level_method) (:method (run)))", "uplicate"},
         {"(:domain Bad top_level_domain (:method (run) top_level_method (b () ((work 1 2)))) (:method (work)) (:method (work ?inp_x)))", "no overload accepts 2"},
         {"(:domain Bad top_level_domain (:method (run) top_level_method (b () ((Bad::work 1)))) (:method (work)))", "no overload accepts 1"},
-        {"(:domain Bad top_level_domain (:method (run) top_level_method (b () ((&work 1)))) (:method (work)))", "no overload accepts 1"}
+        {"(:domain Bad top_level_domain (:method (run) top_level_method (b () ((builtin::deferred work 1)))) (:method (work)))", "no overload accepts 1"}
     };
     for (const Case& Test : Cases)
     {

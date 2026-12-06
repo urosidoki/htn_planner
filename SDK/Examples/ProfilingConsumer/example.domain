@@ -1,0 +1,15 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+(:domain profiling_consumer top_level_domain
+    (:method (run) top_level_method
+        (try (and (candidate ?value) (call work ?value)) ((!result ?value))))
+    (:method (no_calls) top_level_method
+        (ready () ((!zero))))
+    (:method (failed) top_level_method
+        (try (and (call work 1)) ((!unreachable))))
+    (:method (nested) top_level_method
+        (ready (and (= ?value (call outer (call inner)))) ((!result ?value))))
+    (:method (deferred) top_level_method
+        (ready () ((builtin::deferred later))))
+    (:method (later)
+        (ready (and (call work 2)) ((!result 2))))
+)

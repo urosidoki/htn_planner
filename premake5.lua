@@ -22,6 +22,11 @@ newoption {
 }
 
 newoption {
+    trigger = "profile-detailed-debugger",
+    description = "Retain decomposition debugging in the optimized ProfileDetailed configuration"
+}
+
+newoption {
     trigger = "atom-diagnostics",
     description = "Enable HTNAtom owned-resource diagnostics in all generated projects (Profile; detailed in ProfileDetailed)"
 }
@@ -48,10 +53,11 @@ workspace(sdk and "HTNSDK" or "HTN")
                 "StaticDebugPlain", "StaticDebugInstrumented",
                 "StaticReleasePlain", "StaticReleaseInstrumented",
                 "DynamicDebugPlain", "DynamicDebugInstrumented",
-                "DynamicReleasePlain", "DynamicReleaseInstrumented"
+                "DynamicReleasePlain", "DynamicReleaseInstrumented",
+                "StaticReleaseProfileDetailedInstrumented", "DynamicReleaseProfileDetailedInstrumented"
             }
         else
-            configurations { "DebugPlain", "DebugInstrumented", "ReleasePlain", "ReleaseInstrumented" }
+            configurations { "DebugPlain", "DebugInstrumented", "ReleasePlain", "ReleaseInstrumented", "ReleaseProfileDetailedInstrumented" }
         end
     elseif _OPTIONS["test-matrix"] then
         configurations { "DebugPlain", "DebugInstrumented", "ReleasePlain", "ReleaseInstrumented" }
@@ -92,6 +98,9 @@ workspace(sdk and "HTNSDK" or "HTN")
     -- the exhaustive hierarchical generated/runtime profiler used to locate hotspots.
     filter "configurations:ProfileDetailed"
         defines { "HTN_PROFILE", "HTN_PROFILE_DETAILED" }
+        if _OPTIONS["profile-detailed-debugger"] then
+            defines { "HTN_DEBUG_DECOMPOSITION", "HTN_ENABLE_LOGGING", "HTN_VALIDATE_DOMAIN" }
+        end
         if _OPTIONS["atom-diagnostics"] then
             -- Explicit in generated projects too; HTNAtomC.h also keeps DETAILED -> base for consumers.
             defines { "HTN_MEMORY_ATOM_DIAGNOSTICS", "HTN_MEMORY_ATOM_DIAGNOSTICS_DETAILED" }
@@ -127,6 +136,16 @@ workspace(sdk and "HTNSDK" or "HTN")
     if sdk then
         filter {}
         symbols "On"
+        filter "configurations:*ReleaseProfileDetailedInstrumented"
+            runtime "Release"
+            optimize "Full"
+            defines { "HTN_RELEASE", "NDEBUG", "HTN_PROFILE", "HTN_PROFILE_DETAILED",
+                "HTN_GENERATED_EXECUTION_PROFILING", "HTN_ENABLE_LOGGING", "HTN_VALIDATE_DOMAIN", "HTN_DEBUG_DECOMPOSITION" }
+        filter "configurations:StaticReleaseProfileDetailedInstrumented"
+            staticruntime "On"
+        filter "configurations:DynamicReleaseProfileDetailedInstrumented"
+            staticruntime "Off"
+        filter {}
         for _, linkage in ipairs(windows and { "Static", "Dynamic" } or { "" }) do
             for _, crt in ipairs { "Debug", "Release" } do
                 for _, instrumentation in ipairs { "Plain", "Instrumented" } do
@@ -239,7 +258,8 @@ end
 local function GenerateHTNDomains(inGeneratedDirectory)
     for _, normalizedDomainFile in ipairs(GetHTNRootDomainFiles()) do
         GenerateHTNDomain(normalizedDomainFile, inGeneratedDirectory, MakeHTNEntryPoint(normalizedDomainFile),
-            _OPTIONS["runtime-backtracking-support"] == "enabled" and '--runtime-backtracking-support=enabled' or '')
+            (_OPTIONS["runtime-backtracking-support"] == "enabled" or
+             normalizedDomainFile == "Domains/Test/builtin_selection.domain") and '--runtime-backtracking-support=enabled' or '')
     end
 end
 
@@ -340,6 +360,11 @@ local function AddGeneratedModuleProject(inName, inEntryPoint, inOutputDirectory
 end
 
 AddGeneratedModuleProject("HTNTestDomainModule", "CreateBacktrackingPolicyModuleHTN", "HTNTestDomainModule/generated")
+-- Exercise builtin debugger imports through the same DLL boundary as client domains.
+project "HTNTestDomainModule"
+    if windows then files { "HTNTestDomainModule/generated/builtin_selection_demo.generated.c" } end
+    GenerateHTNDomain("Domains/Test/builtin_selection_demo.domain", "HTNTestDomainModule/generated", "CreateBuiltinSelectionModuleHTN", "--runtime-backtracking-support=enabled")
+
 -- The previous plain ABI predates backtracking allocators. Reject before execution.
 AddGeneratedModuleProject("HTNTestIncompatibleDomainModule", "CreateBacktrackingPolicyIncompatibleHTN", "HTNTestIncompatibleDomainModule/generated", "0x48540008u")
 
@@ -581,6 +606,8 @@ group "Tests"
                 "%{prj.name}/generated/instrumentation_none/backtracking_allocator.generated.c",
                 "%{prj.name}/generated/instance_allocator_overflow/instance_allocator.generated.c",
                 "%{prj.name}/generated/instrumentation_none/negative_literals.generated.c",
+                "%{prj.name}/generated/instrumentation_none/builtin_namespace.generated.c",
+                "%{prj.name}/generated/instrumentation_none/builtin_selection.generated.c",
                 "%{prj.name}/generated/instrumentation_none/recursion_dispatch.generated.c",
                 "%{prj.name}/generated/instrumentation_none/shared_implementations.generated.c" } or {},
             -- Optick
@@ -597,9 +624,10 @@ group "Tests"
         links { "dl" }
     filter {}
     GenerateHTNDomains("HTNTest/generated")
-    for _, domain in ipairs { "runtime_lists", "recursion_dispatch", "shared_implementations", "negative_literals", "instance_allocator", "backtracking_allocator" } do
+    for _, domain in ipairs { "runtime_lists", "recursion_dispatch", "shared_implementations", "negative_literals", "instance_allocator", "backtracking_allocator", "builtin_namespace", "builtin_selection" } do
         GenerateHTNDomain("Domains/Test/" .. domain .. ".domain", "HTNTest/generated/instrumentation_none",
-            MakeHTNEntryPoint(domain):gsub("HTN$", "NoneHTN"), "--instrumentation=none")
+            MakeHTNEntryPoint(domain):gsub("HTN$", "NoneHTN"), "--instrumentation=none" ..
+                (domain == "builtin_selection" and " --runtime-backtracking-support=enabled" or ""))
     end
     local runtimeSupport = _OPTIONS["runtime-backtracking-support"] == "enabled" and " --runtime-backtracking-support=enabled" or ""
     GenerateHTNDomain("Domains/Test/fact_retry.domain", "HTNTest/generated/fact_retry_fixed",

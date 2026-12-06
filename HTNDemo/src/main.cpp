@@ -50,6 +50,9 @@ extern "C" const HTNGeneratedPlannerDefinition* CreateHierarchicalBacktrackingHT
 extern "C" const HTNGeneratedPlannerDefinition* CreateRuntimeBacktrackingDemoHTN_GetDefinition(void);
 extern "C" const HTNGeneratedPlannerDefinition* CreateNumericExpressionsHTN_GetDefinition(void);
 
+extern "C" const HTNGeneratedPlannerDefinition* CreateBuiltinSelectionDemoHTN_GetDefinition(void);
+extern "C" const HTNGeneratedPlannerDefinition* CreateEventSelectionPerformanceDemoHTN_GetDefinition(void);
+
 namespace
 {
 struct Domain
@@ -174,6 +177,18 @@ const Domain kDomains[] = {
         CreateNumericExpressionsHTN_GetDefinition(),
         "numeric_expressions",
         {"run", "division_by_zero", "invalid_operand_type"}
+    },
+    {
+        "BuiltinSelectionDemo",
+        CreateBuiltinSelectionDemoHTN_GetDefinition(),
+        "builtin_selection_demo",
+        {"best_max", "best_min", "best_ties", "ordered_fallback", "filter_before_best", "near_position"}
+    },
+    {
+        "EventSelectionPerformanceDemo",
+        CreateEventSelectionPerformanceDemoHTN_GetDefinition(),
+        "event_selection_performance_demo",
+        {"react_to_events_backtracking", "react_to_events_best"}
     }
 };
 // clang-format on

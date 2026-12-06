@@ -53,6 +53,15 @@ HTNAssignmentScopeNode AssignmentScope(const AST::ConditionPtr& Condition)
     else CollectAssignmentUses(Condition->Output, Node.Uses);
     for (const auto& Argument : Condition->Arguments) CollectAssignmentUses(Argument, Node.Uses);
     using Kind = HTNAssignmentScopeNode::Kind;
+    if (Condition->Kind == AST::ConditionKind::Best || Condition->Kind == AST::ConditionKind::Ordered)
+    {
+        HTNAssignmentScopeNode Key = Node;
+        Node.Uses.clear();
+        Node.Type = Kind::Sequence;
+        Node.Children.push_back(AssignmentScope(Condition->Children[0]));
+        Node.Children.push_back(std::move(Key));
+        return Node;
+    }
     Node.Type = Condition->Kind == AST::ConditionKind::And ? Kind::Sequence :
         Condition->Kind == AST::ConditionKind::Not ? Kind::Negation :
         (Condition->Kind == AST::ConditionKind::Or || Condition->Kind == AST::ConditionKind::Alt) ? Kind::Alternatives : Kind::Leaf;
@@ -181,16 +190,20 @@ bool ValidateConditionVariables(const AST::ConditionPtr& inCondition,
         break;
     }
     case AST::ConditionKind::Comparison:
+    case AST::ConditionKind::Near:
+    case AST::ConditionKind::Best:
+    case AST::ConditionKind::Ordered:
     case AST::ConditionKind::Split:
         for (size_t I = 0; I < inCondition->Arguments.size(); ++I)
         {
             const std::string Usage = inCondition->Kind == AST::ConditionKind::Comparison
-                ? "a built-in comparison" : (I == 0u ? "split_list input" : "split_list output");
+                ? "a built-in comparison" : inCondition->Kind == AST::ConditionKind::Split
+                    ? (I == 0u ? "split_list input" : "split_list output") : "a builtin query";
             CheckSingletonUse(inCondition->Arguments[I], Usage);
             Valid = ValidateValueUse(inCondition->Arguments[I], inVariables, Usage,
                                      inFiles, outDiagnostics) && Valid;
         }
-        break;
+        [[fallthrough]];
     default:
         for (const auto& Child : inCondition->Children)
             Valid = ValidateConditionVariables(Child, inVariables, ioSingletons,

@@ -113,18 +113,18 @@ TEST(HTNDomainDocumentStoreTest, ResolvesOverloadedMethodDefinitionsByCallArity)
         "(:domain Overloads top_level_domain\n"
         " (:method (work) (b () ((!zero))))\n"
         " (:method (work ?inp_x) (b () ((!one ?inp_x))))\n"
-        " (:method (run) top_level_method (b () ((work) (work (+ 1 2)) (&work 3) (Overloads::work 4))))\n"
+        " (:method (run) top_level_method (b () ((work) (work (+ 1 2)) (builtin::deferred work 3) (Overloads::work 4))))\n"
         ")";
     HTNDomainDocumentStore Store;
     Store.OpenDocument(Path, Source, 1);
     const auto* Model = Store.GetToolingModel(Path);
     ASSERT_NE(Model, nullptr);
     EXPECT_TRUE(Model->GetDiagnostics().empty());
-    const char* Calls[] = {"(work)", "(work (+", "(&work", "(Overloads::work"};
+    const char* Calls[] = {"(work)", "(work (+", "(builtin::deferred work", "(Overloads::work"};
     const int Lines[] = {2, 3, 3, 3};
     for (size_t I = 0; I < 4; ++I)
     {
-        const size_t Offset = Source.find(Calls[I], Source.find("(:method (run)")) + 1;
+        const size_t Offset = Source.find(Calls[I], Source.find("(:method (run)")) + (I == 2 ? std::string("(builtin::deferred ").size() : 1);
         HTNCompilerToolingDefinition Definition;
         ASSERT_TRUE(Model->GetDefinitionAtOffset(Offset, Definition));
         EXPECT_EQ(Definition.Range.Begin.Line, Lines[I]);

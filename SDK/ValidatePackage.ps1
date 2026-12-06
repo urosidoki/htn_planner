@@ -23,7 +23,7 @@ foreach ($type in @('HtnSymbol', 'HTNAtom', 'HTNAtomOwner', 'HTNAtomList')) {
     if ($type -notin @($natvis.AutoVisualizer.Type.Name)) { throw "Missing Natvis type: $type" }
 }
 $manifest = Get-Content "$PSScriptRoot/manifest.json" -Raw | ConvertFrom-Json
-if (!$manifest.build_id -or !$manifest.sdk_version -or $manifest.variants.Count -ne 8) {
+if (!$manifest.build_id -or !$manifest.sdk_version -or $manifest.variants.Count -ne 10) {
     throw 'Incomplete release manifest'
 }
 $provenance = Get-Content "$PSScriptRoot/build-provenance.json" -Raw | ConvertFrom-Json
@@ -83,6 +83,6 @@ $ErrorActionPreference = 'Continue' # Windows PowerShell represents native stder
 $unknownExitCode = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($unknownExitCode -eq 0 -or -not (Select-String -LiteralPath $unknownLog -Pattern 'Unknown HTN variant' -Quiet)) { throw 'Unknown variant was not rejected' }
-Write-Host "PASS: all eight SDK variants, 24 consumer executions and 8 object/export checks. Build outputs: $BuildRoot"
+Write-Host "PASS: all $($manifest.variants.Count) SDK variants, including detailed profiling/debugger consumers. Build outputs: $BuildRoot"
 Write-Host 'PASS: incompatible CRT and unknown variant rejected.'
 Write-Host 'PASS: packaged Natvis types, checksums and Visual Studio integration in all eight variants.'

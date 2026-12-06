@@ -5,7 +5,7 @@
         (branch (and (call ppr_finalize_best)) ((!result))))
 
     (:method (deferred) top_level_method
-        (branch () ((&later))))
+        (branch () ((builtin::deferred later))))
     (:method (later)
         (branch (and (call ppr_finalize_best)) ((!result))))
 

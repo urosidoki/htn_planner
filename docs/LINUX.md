@@ -124,11 +124,11 @@ shell. Packaging a Linux editor extension is a separate deliverable.
 ```sh
 bash BuildAndValidateSDK.sh
 # Optional candidate version; neither command edits VERSION or publishes anything:
-# bash BuildAndValidateSDK.sh --version 2.2.0-rc.1 --jobs 4
+# bash BuildAndValidateSDK.sh --version 2.1.0-linux-candidate.1 --jobs 4
 ```
 
 The version defaults to the repository's `VERSION` file. The script regenerates the
-isolated SDK makefiles under `build/sdk/`, rebuilds all four variants, checks the
+isolated SDK makefiles under `build/sdk/`, rebuilds all five variants, checks the
 interpreter boundary, packages the result, extracts the archive to a fresh temporary
 directory, then builds and runs external consumers with **both GCC 14 and Clang 18**.
 These compilers must therefore both be installed even when the SDK is built with GCC.
@@ -158,10 +158,11 @@ on failure so a terminal window closing does not lose the evidence.
 | DebugInstrumented | Off | On |
 | ReleasePlain | Full | Off |
 | ReleaseInstrumented | Full | On |
+| ReleaseProfileDetailedInstrumented | Full | On, with detailed temporal profiling and execution metrics |
 
 All variants contain debug symbols. HTNFramework and HTNIntegration are static
 `.a` libraries built with PIC; the optional RuntimeBridge is a `.so`. The translator
-is one ReleasePlain executable. The eight Windows names also encode MSVC CRT
+is one ReleasePlain executable. The ten Windows names also encode MSVC CRT
 linkage; Linux has no `/MT` versus `/MD` axis.
 
 The package records compiler, glibc, libstdc++ ABI, defines and planner/bridge ABI
@@ -182,7 +183,7 @@ sha256sum -c HTNSDK-<version>-linux-x86_64.tar.gz.sha256
 tar -xzf HTNSDK-<version>-linux-x86_64.tar.gz
 sdk="$PWD/HTNSDK-<version>-linux-x86_64"
 
-# Validate all four variants, with fresh consumer builds outside the package:
+# Validate all five variants, with fresh consumer builds outside the package:
 bash "$sdk/ValidatePackage.sh" --cc gcc-14 --cxx g++-14
 bash "$sdk/ValidatePackage.sh" --cc clang-18 --cxx clang++-18
 

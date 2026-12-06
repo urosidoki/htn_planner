@@ -93,6 +93,9 @@ const char* ConditionKindCName(const HTNGeneratedConditionKind inKind)
     case HTN_CONDITION_CALL_BIND: return "HTN_CONDITION_CALL_BIND";
     case HTN_CONDITION_ASSIGNMENT: return "HTN_CONDITION_ASSIGNMENT";
     case HTN_CONDITION_BUILTIN_COMPARISON: return "HTN_CONDITION_BUILTIN_COMPARISON";
+    case HTN_CONDITION_BEST: return "HTN_CONDITION_BEST";
+    case HTN_CONDITION_ORDERED: return "HTN_CONDITION_ORDERED";
+    case HTN_CONDITION_NEAR: return "HTN_CONDITION_NEAR";
     case HTN_CONDITION_BUILTIN_LIST_SPLIT: return "HTN_CONDITION_BUILTIN_LIST_SPLIT";
     default: return "HTN_CONDITION_INVALID";
     }
@@ -255,6 +258,8 @@ ConditionAnalysis AnalyzeCondition(const HTNCompilerIR& inBuilder, const uint32 
     case HTN_CONDITION_BUILTIN_LIST_SPLIT:
         for (uint32 I = 1; I < Condition.ArgumentCount; ++I) Bind(inBuilder.Values[Condition.FirstArgument + I]);
         break;
+    case HTN_CONDITION_BEST:
+    case HTN_CONDITION_ORDERED:
     case HTN_CONDITION_AND:
         for (uint32 I = 0; I < Condition.ChildCount; ++I)
             Result.BoundAfter = AnalyzeCondition(inBuilder, inBuilder.ConditionChildRefs[Condition.FirstChildRef + I], Result.BoundAfter).BoundAfter;
@@ -355,6 +360,8 @@ void CollectGeneratedConditionWrites(const HTNCompilerIR& inBuilder,
         break;
     }
 
+    case HTN_CONDITION_BEST:
+    case HTN_CONDITION_ORDERED:
     case HTN_CONDITION_AND:
     {
         BoundVariableSet Current = inBound;
@@ -1065,7 +1072,7 @@ void EmitGeneratedCallTermSource(CodeWriter& W, const HTNCompilerIR& B,
 // Every emitted child owns its atom and is destroyed in the same lexical block.
 void EmitGeneratedOwnedValue(CodeWriter& W, const HTNCompilerIR& B, const ValueRecord& Value,
                              const std::string& Domain, const std::string& Target,
-                             const std::string& Valid, const std::string& Indent, uint32& Temporary)
+                             const std::string& Valid, const std::string& Indent, uint32& Temporary, const std::string& Usage = {})
 {
     const std::string Expression = B.Strings.Values[Value.DebugText];
     const std::string File = Value.Source.FileIndex < B.SourceFiles.size() ? B.SourceFiles[Value.Source.FileIndex] : "<domain>";
@@ -1108,7 +1115,7 @@ void EmitGeneratedOwnedValue(CodeWriter& W, const HTNCompilerIR& B, const ValueR
               << "u; ++" << Name << "_i) HTNAtom_Init(&" << Name << "[" << Name << "_i]);\n";
         for (size_t I = 0; I < Children.size(); ++I)
         {
-            EmitGeneratedOwnedValue(W, B, Children[I], Domain, "&" + Name + "[" + std::to_string(I) + "u]", Valid, Indent + "    ", Temporary);
+            EmitGeneratedOwnedValue(W, B, Children[I], Domain, "&" + Name + "[" + std::to_string(I) + "u]", Valid, Indent + "    ", Temporary, Usage);
             if (!Call)
             {
                 const std::string Operand = Name + "[" + std::to_string(I) + "u]";
@@ -1127,7 +1134,8 @@ void EmitGeneratedOwnedValue(CodeWriter& W, const HTNCompilerIR& B, const ValueR
                   << B.RuntimeExpressions[Value.RuntimeExpression].CallTermSlot << "u], " << Name << "_refs, " << Children.size()
                   << "u, " << Target << ", &" << Name << "_source);\n";
             W.Profile << Indent << "        HTN_GENERATED_PROFILE_END(context, HTN_GENERATED_PROFILE_CALLTERM);\n";
-            Error("Callterm '" + B.Strings.Values[Value.Text] + "' failed while constructing a runtime list.");
+            Error("Callterm '" + B.Strings.Values[Value.Text] + "' failed while " +
+                (Usage.empty() ? "constructing a runtime list" : "evaluating " + Usage) + ".");
             // Client-owned results retain their owner. Copy list payloads into the
             // instance allocator before incorporating them into a runtime expression.
             W.Out << Indent << "        if (" << Valid << " && context->list_allocator && (" << Target << ")->type == HTN_ATOM_TYPE_LIST) {\n";
@@ -1146,7 +1154,8 @@ void EmitGeneratedOwnedValue(CodeWriter& W, const HTNCompilerIR& B, const ValueR
         {
             W.Out << Indent << "        " << Valid << " = " << Domain << "_EVALUATE_ARITHMETIC(" << Name << "_refs, " << Children.size()
                   << "u, " << static_cast<uint32>(B.ArithmeticExpressions[Value.ArithmeticExpression].Operator) << "u, " << Target << ");\n";
-            Error("Arithmetic expression '" + Expression + "' failed while constructing a runtime list.");
+            Error("Arithmetic expression '" + Expression + "' failed while " +
+                (Usage.empty() ? "constructing a runtime list" : "evaluating " + Usage) + ".");
         }
         W.Out << Indent << "    }\n";
         W.Out << Indent << "    for (" << Name << "_i = 0u; " << Name << "_i < " << std::max<size_t>(1u, Children.size())
@@ -1173,14 +1182,16 @@ void EmitGeneratedOwnedValue(CodeWriter& W, const HTNCompilerIR& B, const ValueR
         else Reference = "&" + Domain + "_PREPARED(context)->values[" + std::to_string(Value.StaticValueIndex) + "u]";
         W.Out << Indent << "    const HTNAtom* element = " << Reference << ";\n";
         W.Out << Indent << "    " << Valid << " = element && HTNAtom_IsBound(element);\n";
-        Error("Runtime list element '" + Expression + "' is unbound.");
+        Error((Usage.empty() ? "Runtime list element" : Usage) + " '" + Expression + "' is unbound.");
         W.Out << Indent << "    if (" << Valid << ") {\n";
         W.Out << Indent << "        " << Valid << " = HTN_GENERATED_ASSIGN_COPY(context, " << Target << ", element);\n";
-        Error("Unable to copy runtime list element '" + Expression + "'.");
+        Error("Unable to copy " + (Usage.empty() ? "runtime list element" : Usage) + " '" + Expression + "'.");
         W.Out << Indent << "    }\n";
     }
     W.Out << Indent << "}\n";
 }
+
+#include "Translator/HTNSelectionCodeGeneration.inl"
 
 void EmitGeneratedConditionLeaf(CodeWriter& W, const HTNCompilerIR& B, const uint32 inCondition,
                               const BoundVariableSet& inBound,
@@ -1219,6 +1230,11 @@ void EmitGeneratedConditionLeaf(CodeWriter& W, const HTNCompilerIR& B, const uin
         W.Debug << "        HTN_GENERATED_EVENT_DEBUG_END_CONDITION(context, &" << inDomainSymbol << "_PLANNER_DEFINITION, " << inCondition << "u, condition_result, 0);\n";
         W.Out << "        if (condition_result) goto " << W.Label(inSuccess) << ";\n";
         W.Out << "        goto " << W.Label(inFailure) << ";\n    }\n";
+        return;
+    }
+    if (Condition.Kind == HTN_CONDITION_NEAR)
+    {
+        EmitGeneratedNear(W, B, inCondition, inSuccess, inFailure, inDomainSymbol);
         return;
     }
     if (Condition.Kind == HTN_CONDITION_BUILTIN_COMPARISON)
@@ -1534,6 +1550,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "#include \"WorldState/HTNGeneratedWorldState.h\"\n";
     Out << "#include \"Translator/HTNCallTermBridge.h\"\n";
     Out << "#include <float.h>\n";
+    if (std::any_of(B.Conditions.begin(), B.Conditions.end(), [](const auto& C) {
+        return C.Kind == HTN_CONDITION_NEAR || C.Kind == HTN_CONDITION_BEST || C.Kind == HTN_CONDITION_ORDERED;
+    })) Out << "#include \"Core/HTNBuiltinNumeric.h\"\n";
     Out << "\n";
     Out << "/* Generated control flow intentionally contains paths a compiler may prove unreachable. */\n";
     Out << "/* Keep warning suppression local so warnings-as-errors remain active for hand-written code. */\n";
@@ -2001,9 +2020,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "    HTNGeneratedTaskContinuationFn next_function;\n";
     if (inBacktrackingPolicy == HTNGeneratedBacktrackingPolicy::FixedWithOverflow)
         Out << "    HTNGeneratedBacktrackingOverflow* backtracking_overflow;\n";
-#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)
+    W.Profile << "#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "    HTNGeneratedProfilingState* profiling;\n";
-#endif
+    W.Profile << "#endif\n";
     Out << "    HTNGeneratedVariableStorage variables;\n";
     Out << "    const void* fact_prepared_storage;\n";
     Out << "    const HTNWorldState* fact_world_state;\n";
@@ -2045,9 +2064,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     W.Profile << "#if defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "#define HTN_GENERATED_STRUCTURAL_COUNTERS(context) (HTN_GENERATED_EXECUTION(context)->structural_counters)\n";
     W.Profile << "#endif\n";
-#ifdef HTN_PROFILE_DETAILED
+    W.Profile << "#ifdef HTN_PROFILE_DETAILED\n";
     W.Profile << "#define HTN_GENERATED_PROFILING(context) (HTN_GENERATED_EXECUTION(context)->profiling)\n";
-#endif
+    W.Profile << "#endif\n";
     Out << "\n";
 
     Out << "static int " << Prefix << "_ALLOCATION_RESULT(const HTNGeneratedPlannerContext* context, int result)\n{\n";
@@ -2066,11 +2085,11 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "    " << Prefix << "_EXECUTION_STORAGE* storage = (" << Prefix << "_EXECUTION_STORAGE*)raw_storage;\n";
     if (inBacktrackingPolicy == HTNGeneratedBacktrackingPolicy::FixedWithOverflow)
         Out << "    storage->backtracking_overflow = NULL;\n";
-#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)
+    W.Profile << "#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "    storage->profiling = HTNGeneratedProfiling_Create();\n";
     W.Profile << "    if (storage->profiling == NULL)\n";
     W.Profile << "        return 0;\n";
-#endif
+    W.Profile << "#endif\n";
     W.Profile << "#if defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "    storage->structural_counters = NULL;\n";
     W.Profile << "#endif\n";
@@ -2111,18 +2130,18 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "    " << Prefix << "_EXECUTION_STORAGE* storage = (" << Prefix << "_EXECUTION_STORAGE*)raw_storage;\n";
     if (inBacktrackingPolicy == HTNGeneratedBacktrackingPolicy::FixedWithOverflow)
         Out << "    HTNGeneratedBacktracking_DestroyOverflow(storage->backtracking_overflow);\n";
-#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)
+    W.Profile << "#if defined(HTN_PROFILE_DETAILED) || defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "    HTNGeneratedProfiling_Destroy(storage->profiling);\n";
-#endif
+    W.Profile << "#endif\n";
     Out << "    HTNAtom_DestroyRange(storage->variable_values, " << GeneratedVariableCount << "u);\n";
     Out << "    HTNAtom_DestroyRange(storage->snapshot_values, " << GeneratedSnapshotCapacity << "u);\n";
     Out << "}\n\n";
 
-#ifdef HTN_GENERATED_EXECUTION_PROFILING
+    W.Profile << "#ifdef HTN_GENERATED_EXECUTION_PROFILING\n";
     W.Profile << "static HTNGeneratedProfilingState* " << Prefix << "_GET_EXECUTION_PROFILING(void* raw_storage)\n{\n";
     W.Profile << "    return ((" << Prefix << "_EXECUTION_STORAGE*)raw_storage)->profiling;\n";
     W.Profile << "}\n\n";
-#endif
+    W.Profile << "#endif\n";
     // A profiling-build descriptor requires a callable accessor. No profiling
     // state is allocated in None mode; existing host APIs already accept NULL.
     if (inInstrumentation == HTNGeneratedInstrumentation::None)
@@ -2193,12 +2212,7 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "    sizeof(" << Prefix << "_EXECUTION_STORAGE),\n";
     Out << "    " << Prefix << "_INITIALIZE_EXECUTION_STORAGE,\n";
     Out << "    " << Prefix << "_DESTROY_EXECUTION_STORAGE";
-#ifdef HTN_GENERATED_EXECUTION_PROFILING
-    Out << ",\n    " << Prefix << "_GET_EXECUTION_PROFILING";
-#else
-    if (inInstrumentation == HTNGeneratedInstrumentation::None)
-        Out << "\n#ifdef HTN_GENERATED_EXECUTION_PROFILING\n    , " << Prefix << "_GET_EXECUTION_PROFILING\n#endif\n";
-#endif
+    Out << "\n#ifdef HTN_GENERATED_EXECUTION_PROFILING\n    , " << Prefix << "_GET_EXECUTION_PROFILING\n#endif\n";
     Out << ",\n    &" << EntryPointName << ",\n";
     Out << "    " << Prefix << "_FACT_NAMES,\n";
     Out << "    " << B.FactStringIds.size() << "u,\n";
@@ -2475,6 +2489,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
         Out << "    default: return 0;\n";
         Out << "    }\n}\n\n";
     }
+
+    if (std::any_of(B.Conditions.begin(), B.Conditions.end(), [](const auto& C) { return C.Kind == HTN_CONDITION_ORDERED; }))
+        EmitGeneratedSelectionSort(W);
 
     // Fact choice helpers enumerate matching WorldState rows directly in generated C.
     // Emit one helper for each fact that can bind at least one variable; whether it
@@ -3528,9 +3545,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "HTN_GENERATED_MODULE_EXPORT const HTNGeneratedPlannerDefinition* " << EntryPointName << "_GetDefinition(void)\n{\n";
     Out << "    return &" << DomainSymbol << "_PLANNER_DEFINITION;\n";
     Out << "}\n\n";
-#ifdef HTN_PROFILE_DETAILED
+    W.Profile << "#ifdef HTN_PROFILE_DETAILED\n";
     W.Profile << "#undef HTN_GENERATED_PROFILING\n";
-#endif
+    W.Profile << "#endif\n";
     W.Profile << "#if defined(HTN_GENERATED_EXECUTION_PROFILING)\n";
     W.Profile << "#undef HTN_GENERATED_STRUCTURAL_COUNTERS\n";
     W.Profile << "#endif\n";

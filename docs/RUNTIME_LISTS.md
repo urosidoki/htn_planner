@@ -44,7 +44,7 @@ using that alternative's bindings. A continuation that already owns the evaluate
 value can retain it without replaying its callterms. Variable/plan rollback does
 not undo client side effects or permitted world-state insertions from callterms.
 
-Arguments of `(&later (snapshot ?id (call get_time)))` are evaluated when the
+Arguments of `(builtin::deferred later (snapshot ?id (call get_time)))` are evaluated when the
 deferred plan step is created and captured as owned values. Expressions in the
 body of `later` are evaluated when that deferred call is subsequently decomposed.
 
@@ -87,7 +87,7 @@ layout, atom representation or generated ABI revision. Regenerate and recompile
 domains that use runtime lists with the updated translator and matching headers.
 Previously generated modules remain compatible. Runtime lists are evaluated by
 the generated code using the existing runtime interfaces.
-This feature is included in the 2.1.0 SDK candidate. Previously published archives remain unchanged.
+Published SDK archives and the SDK version are not changed by this work.
 
 ## Regression coverage
 

@@ -1,6 +1,6 @@
 # Domain language guide
 
-This guide describes the domain language supported by HTN Planner **2.4.0**.
+This guide describes the domain language supported by HTN Planner **2.5.0**.
 It starts with a complete example, then explains the syntax and execution rules.
 The linked feature documents provide more detail and migration notes.
 
@@ -117,10 +117,11 @@ and `method` are reserved.
 | `(call get_time)` | A host callterm, executed during decomposition. |
 | `(!move_to ?position)` | A primitive task to put in the plan. |
 | `(move_to ?position)` | A compound task to decompose now. |
-| `(&move_to ?position)` | A compound task to decompose later. |
+| `(builtin::deferred move_to ?position)` | A compound task to decompose later. |
 | `?name` | A variable. |
 | `@name` | A domain constant. |
 | `Base::move_to` | A method qualified by its declaring domain. |
+| `builtin::split_list_front` | A named builtin condition in the reserved `builtin::` namespace. |
 
 ### Values
 
@@ -505,15 +506,15 @@ splitting conditions instead:
 ```lisp
 (and
     (= ?route (north east west))
-    (split_list_front ?route ?first ?rest)
-    (split_list_back ?route ?prefix ?last)
-    (split_list ?route north (east west))
+    (builtin::split_list_front ?route ?first ?rest)
+    (builtin::split_list_back ?route ?prefix ?last)
+    (builtin::split_list ?route north (east west))
     (== ?first north)
     (== ?last west)
 )
 ```
 
-`split_list` aliases `split_list_front`. Front splitting returns **element, rest**;
+`builtin::split_list` aliases `builtin::split_list_front`. Front splitting returns **element, rest**;
 back splitting returns **rest, element**. These take exactly three arguments,
 bind fresh outputs or match existing values, and leave the original list intact.
 A non-list or empty input fails. Splitting a single-element list produces an
@@ -521,9 +522,53 @@ empty remainder.
 
 An empty list can exist at runtime, but the source literal `()` is currently
 rejected in a value position. The empty **condition body** `()` remains valid.
-The names `split_list`, `split_list_front` and `split_list_back` are reserved
-built-ins in condition heads; they do not query same-named facts.
 See [runtime list ownership and diagnostics](RUNTIME_LISTS.md).
+
+### Named builtin namespace
+
+Named builtin conditions require the `builtin::` prefix. The current operations
+are `builtin::split_list`, `builtin::split_list_front`, `builtin::split_list_back`,
+`builtin::best`, `builtin::ordered` and `builtin::near`. Unknown operations produce a located compile error;
+they never fall back to fact queries. These operations belong in conditions,
+not task lists, callterm names or value expressions.
+
+Unqualified names are **ordinary fact queries**, including `split_list`,
+`split_list_front` and `split_list_back`. For example, `(split_list_front 42)`
+queries a one-argument fact; it does not split a list. These names also remain
+available for methods, axioms, callterms, constants and symbol values.
+
+The namespace is reserved, so a domain cannot be named `builtin`. The bare
+symbol `builtin` remains valid data and can be used as a fact name. Symbolic
+operators (`+`, `==`, etc.), logical forms (`and`, `or`, `not`, etc.), `call` and
+deferred calls use `(builtin::deferred method arguments...)`. Bare `best`, `ordered` and `near`
+also remain ordinary names; their builtin forms require the namespace.
+
+**Migration:** replace old list-splitting condition heads with the qualified
+forms. Old unqualified source may still compile but now queries facts, so it can
+produce a different plan. See [migration notes](RELEASE_NOTES_BUILTIN_NAMESPACE.md).
+
+## Selection and approximate comparison
+
+Both backends support the following explicit builtin conditions:
+
+| Condition | Purpose |
+| --- | --- |
+| `(builtin::best mode key condition)` | Select the best bindings; backtrack only through tied winners. |
+| `(builtin::ordered mode key condition)` | Offer all bindings in stable score order, including worse candidates on retry. |
+| `(builtin::near left right tolerance)` | Inclusive absolute numeric distance or Euclidean distance between numeric lists. |
+
+Use `max` or `min` for `mode`. For example:
+
+```lisp
+(and
+    (builtin::ordered max ?score (target ?entity ?score))
+    (call can_reach ?entity))
+```
+
+Keys evaluate after each child solution. Retrying saved results does not repeat
+candidate callterms. Numeric keys and tolerances must be finite. See
+[selection semantics, filtering, backtracking and ownership](BUILTIN_SELECTION.md)
+for the complete contract and examples.
 
 ## Constants, includes and overrides
 
@@ -618,13 +663,14 @@ the base constant value. Here both one-argument bodies see `@move_speed` as `2.0
 
 An override must name an existing matching declaration marked `base` in a base
 domain. Axioms use the same signature rules and `overrides BaseMovement` marker.
-`::` qualifies methods and axioms by **domain name**, not filename. It is not a
-general namespace for facts, callterms or built-ins.
+`::` qualifies methods and axioms by **domain name**, not filename. The reserved
+`builtin::` namespace selects named builtin conditions. Other qualified names
+remain invalid as fact or callterm names.
 See [method overloads](METHOD_OVERLOADS.md) and [axiom overloads](AXIOM_OVERLOADS.md).
 
 ## Deferred decomposition
 
-Use `&` on a compound task to emit a deferred call instead of expanding it now:
+Use `builtin::deferred` followed by a compound method name to emit a deferred call instead of expanding it now:
 
 <!-- example: Deferred.domain; complete -->
 ```lisp
@@ -634,7 +680,7 @@ Use `&` on a compound task to emit a deferred call instead of expanding it now:
             (and (= ?position (call get_entity_position ?inp_entity)))
             (
                 (!move_to ?position)
-                (&after_arrival ?inp_entity)
+                (builtin::deferred after_arrival ?inp_entity)
             )
         )
     )
@@ -658,7 +704,7 @@ decomposition. The compiler preserves deferred targets and their dependencies
 even when they are not public top-level entries.
 
 The host owns scheduling, cancellation, plan lifetimes and the later decomposition
-request. `&` does not provide a timer or run a background job. `#` is exclusively
+request. `builtin::deferred` does not provide a timer or run a background job. `#` is exclusively
 for axiom calls in conditions and is invalid in a task list.
 
 ## Validation and common mistakes
@@ -675,7 +721,7 @@ translation additionally lowers the domain to IR and generates C.
 | `?out_` call fails before entering its body | Pass an unbound caller variable; use `?io_` for matching bound values. |
 | Call returns a position but its condition fails | Assign/compare the result; standalone calls require boolean results. |
 | Compound/axiom call cannot resolve | Check name, arity and include declarations; declaration order is unrestricted. |
-| Axiom prefix in task list | Use `#` in conditions, a plain method name for immediate tasks, `&` for deferred tasks. |
+| Axiom prefix in task list | Use `#` in conditions, a plain method name for immediate tasks, `builtin::deferred` for deferred tasks. |
 | A list element is unbound | Runtime lists consume current bindings; they do not introduce them. |
 | A failed alternative left an external effect | Callterm/host effects are not rolled back with planner bindings. |
 | No debugger tree after generation | Keep the default `--instrumentation=full`; `none` omits debugger/profiling output. |
@@ -693,8 +739,9 @@ the behavior of example host bindings such as `get_entity_position`.
 
 ## Where to go next
 
-- [Integration use cases](USE_CASES.md): separate reasoning/behavior/active-plan
-  validation, single-entry replanning, squad behavior and AI Director patterns.
+- [Integration use cases](USE_CASES.md): separate
+  reasoning/behavior/active-plan validation, single-entry replanning, squad behavior
+  and AI Director patterns.
 - [Type conversion](TYPE_CONVERSION.md): connect application types to atoms and
   write world-state facts.
 - [Callterm configuration and errors](MISSING_CALLTERMS.md): registration,
@@ -702,4 +749,5 @@ the behavior of example host bindings such as `get_entity_position`.
 - [Generated instrumentation and size](GENERATED_INSTRUMENTATION.md): choose
   debugger/profiling emission and inspect source-size statistics.
 - [SDK variants](SDK_VARIANTS.md): choose the CRT, configuration and instrumentation.
-- [2.4.0 release notes](RELEASE_2_4_0.md): compatibility and migration.
+
+- [2.5.0 release notes](RELEASE_2_5_0.md): compatibility and migration.

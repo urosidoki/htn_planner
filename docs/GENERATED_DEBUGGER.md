@@ -41,6 +41,10 @@ do not create separate debugger rows or expose temporary variables in the watch.
 The visible row reports the result of the whole expression. Backtracking can
 create additional attempts of that same source expression.
 
+Named list-splitting conditions display their `builtin::` prefix, for example
+`(builtin::split_list_front ?route ?first ?rest)`. Same-named unqualified fact
+queries remain ordinary fact nodes with their own retry history.
+
 Composite conditions and declarations use `...` for their child rows; leaf
 conditions and tasks display complete parenthesized expressions. This is a
 structured source view, not a reproduction of comments or original indentation.

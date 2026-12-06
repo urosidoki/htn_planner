@@ -1,0 +1,131 @@
+// Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
+controlled_agent npc
+agent_position npc (0 0 0)
+event alarm event_0 0
+event_position event_0 (0 0 0)
+event noise event_1 1
+event_position event_1 (1 0 0)
+event noise event_2 2
+event_position event_2 (2 0 0)
+event alarm event_3 3
+event_position event_3 (3 0 0)
+event noise event_4 4
+event_position event_4 (4 0 0)
+event noise event_5 5
+event_position event_5 (5 0 0)
+event alarm event_6 6
+event_position event_6 (6 0 0)
+event noise event_7 7
+event_position event_7 (7 0 0)
+event noise event_8 8
+event_position event_8 (8 0 0)
+event alarm event_9 9
+event_position event_9 (9 0 0)
+event noise event_10 10
+event_position event_10 (10 0 0)
+event noise event_11 11
+event_position event_11 (11 0 0)
+event alarm event_12 12
+event_position event_12 (12 0 0)
+event noise event_13 13
+event_position event_13 (13 0 0)
+event noise event_14 14
+event_position event_14 (14 0 0)
+event alarm event_15 15
+event_position event_15 (15 0 0)
+event noise event_16 16
+event_position event_16 (16 0 0)
+event noise event_17 17
+event_position event_17 (17 0 0)
+event alarm event_18 18
+event_position event_18 (18 0 0)
+event noise event_19 19
+event_position event_19 (19 0 0)
+event noise event_20 20
+event_position event_20 (20 0 0)
+event alarm event_21 21
+event_position event_21 (21 0 0)
+event noise event_22 22
+event_position event_22 (22 0 0)
+event noise event_23 23
+event_position event_23 (23 0 0)
+event alarm event_24 24
+event_position event_24 (24 0 0)
+event noise event_25 25
+event_position event_25 (25 0 0)
+event noise event_26 26
+event_position event_26 (26 0 0)
+event alarm event_27 27
+event_position event_27 (27 0 0)
+event noise event_28 28
+event_position event_28 (28 0 0)
+event noise event_29 29
+event_position event_29 (29 0 0)
+event alarm event_30 30
+event_position event_30 (30 0 0)
+event noise event_31 31
+event_position event_31 (31 0 0)
+event noise event_32 32
+event_position event_32 (32 0 0)
+event alarm event_33 33
+event_position event_33 (33 0 0)
+event noise event_34 34
+event_position event_34 (34 0 0)
+event noise event_35 35
+event_position event_35 (35 0 0)
+event alarm event_36 36
+event_position event_36 (36 0 0)
+event noise event_37 37
+event_position event_37 (37 0 0)
+event noise event_38 38
+event_position event_38 (38 0 0)
+event alarm event_39 39
+event_position event_39 (39 0 0)
+event noise event_40 40
+event_position event_40 (40 0 0)
+event noise event_41 41
+event_position event_41 (41 0 0)
+event alarm event_42 42
+event_position event_42 (42 0 0)
+event noise event_43 43
+event_position event_43 (43 0 0)
+event noise event_44 44
+event_position event_44 (44 0 0)
+event alarm event_45 45
+event_position event_45 (45 0 0)
+event noise event_46 46
+event_position event_46 (46 0 0)
+event noise event_47 47
+event_position event_47 (47 0 0)
+event alarm event_48 48
+event_position event_48 (48 0 0)
+event noise event_49 49
+event_position event_49 (49 0 0)
+event noise event_50 50
+event_position event_50 (50 0 0)
+event alarm event_51 51
+event_position event_51 (51 0 0)
+event noise event_52 52
+event_position event_52 (52 0 0)
+event noise event_53 53
+event_position event_53 (53 0 0)
+event alarm event_54 54
+event_position event_54 (54 0 0)
+event noise event_55 55
+event_position event_55 (55 0 0)
+event noise event_56 56
+event_position event_56 (56 0 0)
+event alarm event_57 57
+event_position event_57 (57 0 0)
+event noise event_58 58
+event_position event_58 (58 0 0)
+event noise event_59 59
+event_position event_59 (59 0 0)
+event alarm event_60 60
+event_position event_60 (60 0 0)
+event noise event_61 61
+event_position event_61 (61 0 0)
+event noise event_62 62
+event_position event_62 (62 0 0)
+event alarm event_63 63
+event_position event_63 (63 0 0)

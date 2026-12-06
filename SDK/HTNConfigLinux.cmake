@@ -70,6 +70,10 @@ foreach(_config IN LISTS _htn_configs)
             continue()
         endif()
         set(_found TRUE)
+        string(JSON _planner_abi GET "${_htn_manifest}" variants ${_index} generated_planner_abi)
+        string(JSON _bridge_abi GET "${_htn_manifest}" variants ${_index} runtime_bridge_abi)
+        set_property(TARGET HTN::HTNFramework APPEND_STRING PROPERTY HTN_PLANNER_ABI "$<$<CONFIG:${_config}>:${_planner_abi}>")
+        set_property(TARGET HTN::HTNFramework APPEND_STRING PROPERTY HTN_BRIDGE_ABI "$<$<CONFIG:${_config}>:${_bridge_abi}>")
         string(JSON _defs_count LENGTH "${_htn_manifest}" variants ${_index} defines)
         math(EXPR _defs_last "${_defs_count} - 1")
         set(_defs "")
@@ -100,4 +104,17 @@ endforeach()
 function(htn_configure_target target)
     set_target_properties(${target} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES
         C_STANDARD 11 C_STANDARD_REQUIRED YES)
+    get_target_property(_allow_mismatch ${target} HTN_ALLOW_INCOMPATIBLE_DOMAIN_TEST)
+    if(NOT _allow_mismatch)
+        get_target_property(_planner HTN::HTNFramework HTN_PLANNER_ABI)
+        get_target_property(_bridge HTN::HTNFramework HTN_BRIDGE_ABI)
+        set(_contract "${CMAKE_CURRENT_BINARY_DIR}/htn-contract-${target}-$<CONFIG>.c")
+        file(GENERATE OUTPUT "${_contract}" CONTENT
+"#include \"Translator/HTNGeneratedPlanner.h\"
+#include \"Translator/HTNRuntimeBridge.h\"
+_Static_assert(HTN_GENERATED_PLANNER_ABI_VERSION == ${_planner}, \"HTN domain/consumer defines do not match selected SDK variant\");
+_Static_assert(HTN_RUNTIME_BRIDGE_ABI_VERSION == ${_bridge}, \"HTN bridge defines do not match selected SDK variant\");
+")
+        target_sources(${target} PRIVATE "${_contract}")
+    endif()
 endfunction()

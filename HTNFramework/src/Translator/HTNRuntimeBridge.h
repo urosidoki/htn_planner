@@ -12,16 +12,18 @@
 
 #include <stdint.h>
 
-// Revision 10 adds per-call backtracking allocation and usage statistics.
-// Rebuild hosts, bridge and generated domains together; the planner context ABI changes.
-#if defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485B000A)
+// Revision 11 exports list clearing and the selection/proximity debugger callbacks.
+// Rebuild the host and bridge together; HTNHostRuntimeAPI gains callback pointers.
+#if defined(HTN_PROFILE_DETAILED) && defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485D000B)
+#elif defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485B000B)
 #elif defined(HTN_DEBUG_DECOMPOSITION)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4859000A)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4859000B)
 #elif defined(HTN_GENERATED_EXECUTION_PROFILING)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485A000A)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485A000B)
 #else
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4858000A)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4858000B)
 #endif
 
 #ifdef _WIN32
@@ -45,6 +47,7 @@
     X(int, HTNAtom_CreateCallFromPointersWithAllocator, (HTNAtom* out_atom, const void* head, const HTNAtom* const* arguments, uint32_t count, void* allocator), (out_atom, head, arguments, count, allocator)) \
     X(int, HTNAtomList_SplitWithAllocator, (const HTNAtomList* list, HTNAtomListSplitDirection direction, HTNAtom* out_element, HTNAtom* out_remainder, void* allocator), (list, direction, out_element, out_remainder, allocator)) \
     X(int, HTNGeneratedBacktracking_PushContinuationSnapshotOverflowWithAllocator, (HTNGeneratedBacktrackingOverflow* overflow, uint32_t slot, const HTNAtom* value, void* allocator), (overflow, slot, value, allocator)) \
+    X(void, HTNAtomList_Clear, (HTNAtomList* list), (list)) \
     X(void, HTNAtom_Init, (HTNAtom* atom), (atom)) \
     X(void, HTNAtom_InitRange, (HTNAtom* atoms, uint32_t count), (atoms, count)) \
     X(void, HTNAtom_Destroy, (HTNAtom* atom), (atom)) \
@@ -109,7 +112,9 @@
     X(void, HTNGeneratedEventDebug_BeginCondition, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, uint32_t index), (debugger, variables, domain, index)) \
     X(void, HTNGeneratedEventDebug_EndCondition, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result), (debugger, variables, domain, result)) \
     X(void, HTNGeneratedEventDebug_BeginAxiom, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, uint32_t index), (debugger, variables, domain, index)) \
-    X(void, HTNGeneratedEventDebug_EndAxiom, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result), (debugger, variables, domain, result))
+    X(void, HTNGeneratedEventDebug_EndAxiom, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, int result), (debugger, variables, domain, result)) \
+    X(void, HTNGeneratedEventDebug_SelectionCandidate, (HTNGeneratedDebugger* debugger, const HTNGeneratedVariableStorage* variables, const HTNGeneratedPlannerDefinition* domain, const HTNAtom* key, int ascending), (debugger, variables, domain, key, ascending)) \
+    X(void, HTNGeneratedEventDebug_NearOperands, (HTNGeneratedDebugger* debugger, const HTNAtom* operands), (debugger, operands))
 #else
 #  define HTN_RUNTIME_BRIDGE_DEBUG_FUNCTIONS(X)
 #endif

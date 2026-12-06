@@ -7,6 +7,7 @@
 #include "Core/HTNAtom.h"
 #include "Core/HTNAtomListAllocator.h"
 #include "Core/HTNDomainSyntax.h"
+#include "Core/HTNBuiltinSyntax.h"
 #include "Translator/HTNGeneratedDebug.h"
 
 #include <algorithm>
@@ -73,7 +74,10 @@ public:
         BuiltinComparison,
         BuiltinListSplit,
         Task,
-        UnknownCondition
+        UnknownCondition,
+        Best,
+        Ordered,
+        Near
     };
 
     struct SourceLocation
@@ -130,6 +134,14 @@ public:
         std::vector<ConstantValue> Constants;
         std::vector<VariableValue> VariablesBefore;
         std::vector<VariableValue> VariablesAfter;
+        struct SelectionCandidate
+        {
+            HTNAtomOwner Key;
+            std::vector<VariableValue> Variables;
+        };
+        std::vector<SelectionCandidate> SelectionCandidates;
+        bool SelectionAscending = false;
+        std::vector<HTNAtomOwner> NearOperands;
         std::vector<std::uint64_t> ScopeVariableMask;
         std::vector<std::uint32_t> Children;
     };
@@ -161,6 +173,46 @@ public:
     const std::string& GetDomainPath() const { return mDomainPath; }
     std::uint64_t GetRevision() const { return mRevision; }
     const std::vector<Node>& GetNodes() const { return mNodes; }
+
+    struct SelectionAttempt
+    {
+        std::uint32_t EventNodeId;
+        bool Continued = false;
+        std::vector<std::uint32_t> ContinuationChildren;
+    };
+
+    // Project each yielded selection and its suffix up to the next retry.
+    // Preserve the event model; both compact UI and tests use this projection.
+    std::vector<SelectionAttempt> GetSelectionAttempts(const Node& inCollection) const
+    {
+        std::vector<SelectionAttempt> Result;
+        const Node* Parent = FindNode(inCollection.ParentEventNodeId);
+        if (!Parent) return Result;
+        SelectionAttempt* Attempt = nullptr;
+        bool Collecting = false;
+        bool Exhausted = false;
+        for (const auto Id : Parent->Children)
+        {
+            const Node* Child = FindNode(Id);
+            if (!Child || !Child->Started) continue;
+            if (Child->MetadataIndex == inCollection.MetadataIndex && Child->Kind == inCollection.Kind)
+            {
+                if (Id == inCollection.EventNodeId) Collecting = true;
+                else if (Collecting && !Child->SelectionCandidates.empty()) break;
+                Attempt = nullptr;
+                if (!Collecting) continue;
+                Exhausted = Child->Completed && !Child->Succeeded;
+                if (Child->Completed && Child->Succeeded)
+                {
+                    Result.push_back({Id, false, {}});
+                    Attempt = &Result.back();
+                }
+            }
+            else if (Attempt) Attempt->ContinuationChildren.push_back(Id);
+        }
+        if (!Result.empty() && !Exhausted) Result.back().Continued = Parent->Completed && Parent->Succeeded;
+        return Result;
+    }
 
     const Node* FindNode(const std::uint32_t inEventNodeId) const
     {
@@ -298,6 +350,30 @@ public:
         CaptureCurrentVariables(inDomain, inValues, inBoundMask, inSlotCount, true);
     }
 
+    void CaptureNearOperands(const HTNAtom* inOperands)
+    {
+        if (!mEnabled || mOpenNodes.empty() || !inOperands) return;
+        Node& Current = mNodes[mOpenNodes.back()];
+        if (Current.Kind != NodeKind::Near) return;
+        for (unsigned I = 0u; I < 3u; ++I)
+        {
+            HTNAtomOwner Value;
+            HTNAtom_AssignCopyWithAllocator(Value.Get(), &inOperands[I], &HTNNewDeleteAtomListAllocator::Get());
+            Current.NearOperands.emplace_back(std::move(Value));
+        }
+    }
+
+    void CaptureSelectionCandidate(const HTNGeneratedPlannerDefinition* inDomain, const HTNAtom* inValues,
+        const std::uint64_t* inBoundMask, const std::uint32_t inSlotCount, const HTNAtom* inKey, bool inAscending)
+    {
+        if (!mEnabled || mOpenNodes.empty() || !inKey) return;
+        CaptureCurrentVariables(inDomain, inValues, inBoundMask, inSlotCount, false);
+        Node& Current = mNodes[mOpenNodes.back()];
+        if (Current.Kind != NodeKind::Best && Current.Kind != NodeKind::Ordered) return;
+        Current.SelectionAscending = inAscending;
+        Current.SelectionCandidates.push_back({HTNAtomOwner(*inKey), Current.VariablesAfter});
+    }
+
     void EndCondition(const HTNGeneratedPlannerDefinition* inDomain, const HTNAtom* inValues, const std::uint64_t* inBoundMask, const std::uint32_t inSlotCount, const bool inResult)
     {
         if (!mEnabled || mConditionVisibility.empty()) return;
@@ -345,6 +421,9 @@ private:
     {
         switch (inKind)
         {
+        case HTN_CONDITION_BEST: return NodeKind::Best;
+        case HTN_CONDITION_ORDERED: return NodeKind::Ordered;
+        case HTN_CONDITION_NEAR: return NodeKind::Near;
         case HTN_CONDITION_FACT: return NodeKind::Fact;
         case HTN_CONDITION_AXIOM: return NodeKind::Axiom;
         case HTN_CONDITION_AND: return NodeKind::And;
@@ -378,19 +457,16 @@ private:
 
     static const char* BuiltinListSplitName(const std::uint32_t inOperation)
     {
-        switch (inOperation)
-        {
-        case HTN_BUILTIN_LIST_SPLIT: return "split_list";
-        case HTN_BUILTIN_LIST_SPLIT_FRONT: return "split_list_front";
-        case HTN_BUILTIN_LIST_SPLIT_BACK: return "split_list_back";
-        default: return "split_list";
-        }
+        return HTNBuiltinConditionName(inOperation).c_str();
     }
 
     static const char* ConditionName(const std::uint32_t inKind)
     {
         switch (inKind)
         {
+        case HTN_CONDITION_BEST: return HTNBuiltinConditionName(HTNBuiltinBest).c_str();
+        case HTN_CONDITION_ORDERED: return HTNBuiltinConditionName(HTNBuiltinOrdered).c_str();
+        case HTN_CONDITION_NEAR: return HTNBuiltinConditionName(HTNBuiltinNear).c_str();
         case HTN_CONDITION_AND: return "and";
         case HTN_CONDITION_OR: return "or";
         case HTN_CONDITION_ALT: return "alt";
@@ -399,7 +475,7 @@ private:
         case HTN_CONDITION_ASSIGNMENT: return "=";
         case HTN_CONDITION_CALL_BIND: return "call-bind";
         case HTN_CONDITION_BUILTIN_COMPARISON: return "comparison";
-        case HTN_CONDITION_BUILTIN_LIST_SPLIT: return "split_list";
+        case HTN_CONDITION_BUILTIN_LIST_SPLIT: return BuiltinListSplitName(HTN_BUILTIN_LIST_SPLIT);
         case HTN_CONDITION_AXIOM: return "axiom";
         case HTN_CONDITION_FACT: return "fact";
         default: return "condition";
@@ -501,6 +577,12 @@ private:
             if (inTask.kind == HTN_TASK_PRIMITIVE &&
                 (Head.empty() || Head.front() != HTNPrimitiveTaskPrefix))
                 Head.insert(Head.begin(), HTNPrimitiveTaskPrefix);
+        }
+
+        if (inTask.kind == HTN_TASK_DEFERRED)
+        {
+            if (!Head.empty() && Head.front() == HTNDeferredCallPrefix) Head.erase(0u, 1u);
+            Head = HTNMakeBuiltinName(HTNBuiltinDeferred) + " " + Head;
         }
 
         AddTitleToken(ioNode, Node::TitleTokenKind::Normal, "(" + Head);
@@ -638,6 +720,9 @@ private:
         case NodeKind::CallBind:
         case NodeKind::BuiltinComparison:
         case NodeKind::BuiltinListSplit:
+        case NodeKind::Best:
+        case NodeKind::Ordered:
+        case NodeKind::Near:
         case NodeKind::UnknownCondition:
             return true;
         default:

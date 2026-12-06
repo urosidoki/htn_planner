@@ -22,7 +22,7 @@ try {
     & "$repo/ThirdParty/premake/bin/premake5.exe" --sdk vs2022
     if ($LASTEXITCODE) { throw 'Premake failed' }
     & "$PSScriptRoot/ValidateSourceBoundary.ps1"
-    & "$PSScriptRoot/AuditRuntimeBridge.ps1"
+    & "$PSScriptRoot/AuditRuntimeBridge.ps1" -OutputPath "$repo/build/sdk/runtime-bridge-audit.md"
     foreach ($variant in $HTNVariants) {
         & $msbuild "$repo/HTNSDK.sln" /m:3 /t:Rebuild "/p:Configuration=$($variant.id)" /p:Platform=x64 /v:minimal /nologo
         if ($LASTEXITCODE) { throw "SDK build failed: $($variant.id)" }

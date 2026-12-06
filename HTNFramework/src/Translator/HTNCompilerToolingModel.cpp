@@ -4,6 +4,7 @@
 
 #include "Core/HTNAtom.h"
 #include "Core/HTNDomainSyntax.h"
+#include "Core/HTNBuiltinSyntax.h"
 #include "Domain/Diagnostics/HTNDiagnosticSink.h"
 
 #include <algorithm>
@@ -115,6 +116,25 @@ int HTNCompilerToolingModel::FindCurrentFileIndex() const
 std::vector<std::string> HTNCompilerToolingModel::GetAutocompleteCandidates(
     const size_t inCursorOffset) const
 {
+    size_t Begin = 0, End = 0;
+    if (FindAtom(mText, inCursorOffset, Begin, End))
+    {
+        const std::string Prefix = mText.substr(Begin, std::min(inCursorOffset, End) - Begin);
+        size_t Head = Begin;
+        while (Head && std::isspace(static_cast<unsigned char>(mText[Head - 1u]))) --Head;
+        if (Head && mText[Head - 1u] == '(' && HTNIsBuiltinQualifiedName(Prefix))
+        {
+            std::vector<std::string> Candidates;
+            const std::string Deferred = HTNMakeBuiltinName(HTNBuiltinDeferred);
+            if (Deferred.starts_with(Prefix)) Candidates.push_back(Deferred);
+            for (const auto Name : HTNBuiltinConditionNames)
+            {
+                std::string Qualified = HTNMakeBuiltinName(Name);
+                if (Qualified.starts_with(Prefix)) Candidates.push_back(std::move(Qualified));
+            }
+            return Candidates;
+        }
+    }
     const int FileIndex = FindCurrentFileIndex();
     if (FileIndex < 0) return {};
     std::set<std::string> Variables;
@@ -145,6 +165,7 @@ bool HTNCompilerToolingModel::GetDefinitionAtOffset(
     const std::string LookupSymbol = !Symbol.empty() && (Symbol[0] == HTNDeferredCallPrefix || Symbol[0] == HTNAxiomCallPrefix)
         ? Symbol.substr(1)
         : Symbol;
+    if (HTNIsBuiltinQualifiedName(LookupSymbol)) return false;
 
     if (!Symbol.empty() && Symbol[0] == HTNConstantPrefix)
     {
@@ -218,6 +239,10 @@ HTNCompilerToolingTokenKind HTNCompilerToolingModel::GetTokenKind(const size_t i
     size_t End = 0;
     if (!FindAtom(mText, inOffset, Begin, End)) return HTNCompilerToolingTokenKind::None;
     const std::string Symbol = mText.substr(Begin, End - Begin);
+    if (HTNIsBuiltinQualifiedName(Symbol))
+        return Symbol == HTNMakeBuiltinName(HTNBuiltinDeferred) || HTNFindBuiltinCondition(std::string_view(Symbol).substr(
+            HTNBuiltinNamespace.size() + HTNQualificationSeparator.size())) != HTNUnknownBuiltinCondition
+            ? HTNCompilerToolingTokenKind::BuiltinValid : HTNCompilerToolingTokenKind::BuiltinInvalid;
     if (!Symbol.empty() && Symbol[0] == HTNVariablePrefix)
     {
         const auto Candidates = GetAutocompleteCandidates(Begin);
