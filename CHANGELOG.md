@@ -5,6 +5,9 @@ exceptions are called out explicitly in each release.
 
 ## 2.5.0 - Unreleased
 
+- Exclude per-target C ABI probes from client precompiled headers. SDK consumers
+  exercise a C++ PCH to prevent STL1003 regressions in C++ engine targets.
+
 - Add `builtin::best max|min`, `builtin::ordered max|min` and `builtin::near`.
   Best retries tied winners; ordered retries all candidates in key order. Debugger
   views expose evaluated candidates, keys, bindings and continuation attempts.

@@ -68,7 +68,25 @@ before publication. Automated tests verify captured candidate/continuation data,
 not the rendered layout. Review the breaking syntax and bridge revision 11
 migration in [the release notes](RELEASE_2_5_0.md).
 
+## Client C++ precompiled-header regression
+
+The initial SDK reproduced MSVC STL1003 when its generated C ABI contract inherited
+an unguarded C++ PCH. The contract is now excluded from PCH, with the source property
+applied to each resolved configuration path. ABI assertions remain enabled. The
+packaged BridgeConsumer deliberately uses a C++ PCH for regression coverage.
+
+Repackaged without rebuilding unchanged libraries. All 62 Windows package checks
+and 31 GCC + 31 Clang checks pass again. Actual logs:
+
+- `build/logs/release-2.5.0/pch-sdk-windows.log`
+- `build/logs/release-2.5.0/pch-sdk-linux.log`
+- `build/sdk-linux/pch-4a12412159a74b26a8a49f02d332c960/`
+
+Clients already using the earlier candidate can replace `cmake/HTNConfig.cmake`
+with the corrected module and regenerate their CMake projects. No runtime ABI,
+atom layout or domain-language change is introduced by this packaging correction.
+
 ### Archive SHA-256
 
-- `HTNSDK-2.5.0-windows-x86_64.zip`: `ed753752e685e370a38da772b3b5bf6a9d9caa1600b8245fc0019236b703e284`
-- `HTNSDK-2.5.0-linux-x86_64.tar.gz`: `a0f709220c82403cc2204dafea27d853257c299731851f1feed58b3b1538c9fb`
+- `HTNSDK-2.5.0-windows-x86_64.zip`: `8fa21aeddba509ebec3f1800fa0e0b118e0dfaa04d944bba9bbf715081a44d76`
+- `HTNSDK-2.5.0-linux-x86_64.tar.gz`: `4ce4da5ea726099cb008840b264d475d9d9834404b1d9a4d8278f64f14fa8c9e`

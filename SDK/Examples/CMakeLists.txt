@@ -66,6 +66,8 @@ target_link_libraries(DomainModule PRIVATE HTN::HTNRuntimeBridge)
 htn_configure_target(DomainModule)
 
 add_executable(BridgeConsumer BridgeConsumer/main.cpp)
+# A C++ client PCH must not be used by the SDK's generated C ABI contract.
+target_precompile_headers(BridgeConsumer PRIVATE <vector>)
 target_link_libraries(BridgeConsumer PRIVATE HTN::HTNFramework)
 htn_configure_target(BridgeConsumer)
 add_dependencies(BridgeConsumer DomainModule)

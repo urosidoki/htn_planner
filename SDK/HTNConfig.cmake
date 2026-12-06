@@ -106,5 +106,11 @@ _Static_assert(HTN_GENERATED_PLANNER_ABI_VERSION == ${_planner}, \"HTN domain/co
 _Static_assert(HTN_RUNTIME_BRIDGE_ABI_VERSION == ${_bridge}, \"HTN bridge defines do not match selected SDK variant\");
 ")
         target_sources(${target} PRIVATE "${_contract}")
+        # This C-only ABI probe must not inherit a client's C++ precompiled header.
+        # Source properties do not evaluate the $<CONFIG> in the generated path.
+        foreach(_config IN ITEMS ${CMAKE_CONFIGURATION_TYPES} "${CMAKE_BUILD_TYPE}")
+            string(REPLACE "$<CONFIG>" "${_config}" _contract_source "${_contract}")
+            set_source_files_properties("${_contract_source}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endforeach()
     endif()
 endfunction()
