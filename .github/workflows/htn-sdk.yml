@@ -11,9 +11,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Build, package and validate all eight variants
+      - name: Build, package and validate all Windows variants
         shell: powershell
-        run: ./SDK/BuildAndValidate.ps1
+        run: .\BuildAndValidateSDK.bat
       - uses: actions/upload-artifact@v4
         with:
           name: htn-sdk-windows-x86_64
