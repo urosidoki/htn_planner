@@ -365,8 +365,8 @@ project "HTNTestDomainModule"
     if windows then files { "HTNTestDomainModule/generated/builtin_selection_demo.generated.c" } end
     GenerateHTNDomain("Domains/Test/builtin_selection_demo.domain", "HTNTestDomainModule/generated", "CreateBuiltinSelectionModuleHTN", "--runtime-backtracking-support=enabled")
 
--- The previous plain ABI predates backtracking allocators. Reject before execution.
-AddGeneratedModuleProject("HTNTestIncompatibleDomainModule", "CreateBacktrackingPolicyIncompatibleHTN", "HTNTestIncompatibleDomainModule/generated", "0x48540008u")
+-- The 2.5.0 plain ABI predates native object atoms. Reject before execution.
+AddGeneratedModuleProject("HTNTestIncompatibleDomainModule", "CreateBacktrackingPolicyIncompatibleHTN", "HTNTestIncompatibleDomainModule/generated", "0x48540009u")
 
 -- HTNDemo
 group "Demos"

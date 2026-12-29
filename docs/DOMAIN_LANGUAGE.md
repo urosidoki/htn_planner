@@ -1,6 +1,6 @@
 # Domain language guide
 
-This guide describes the domain language supported by HTN Planner **2.5.0**.
+This guide describes the domain language supported by HTN Planner **2.6.0**.
 It starts with a complete example, then explains the syntax and execution rules.
 The linked feature documents provide more detail and migration notes.
 
@@ -130,6 +130,7 @@ and `method` are reserved.
 | Integer | `42`, `-1` | Signed 32-bit runtime value. |
 | Float | `0.2`, `10.0`, `-0.5` | Single-precision runtime value. |
 | Boolean (runtime) | Returned by a host callterm or bound from a fact | Matches integer `1`/`0`; no boolean literal syntax. |
+| Object (runtime) | A host argument, fact or callterm result | Borrowed [native object reference](TYPE_CONVERSION.md#native-object-references). Equality checks both address and descriptor. No literal syntax. |
 | Symbol | `moving_to_enemy`, `true`, `false` | An interned identifier, distinct from a string or boolean. |
 | String | `"Moving to enemy"` | Quoted text. |
 | List | `(patrol 3 true (1.0 2.0 3.0))` | Ordered, heterogeneous, nestable values. |
@@ -750,4 +751,5 @@ the behavior of example host bindings such as `get_entity_position`.
   debugger/profiling emission and inspect source-size statistics.
 - [SDK variants](SDK_VARIANTS.md): choose the CRT, configuration and instrumentation.
 
+- [2.6.0 native object references](RELEASE_2_6_0.md)
 - [2.5.0 release notes](RELEASE_2_5_0.md): compatibility and migration.

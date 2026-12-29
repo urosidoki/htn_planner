@@ -61,6 +61,17 @@ public:
         HTNAtom_SetSymbol(Get(), inValue);
     }
 
+    HTNAtomOwner(const HTNObjectReference inValue)
+        : HTNAtomOwner()
+    {
+        HTNAtom_SetObject(Get(), inValue);
+    }
+
+    // Prevent accidental pointer-to-bool conversions. Use a tagged reference
+    // or HTNTryToAtom for pointers registered by the host.
+    template<typename T> requires (!std::is_convertible_v<T*, const char*> && !std::is_convertible_v<T*, const HtnSymbol*>)
+    HTNAtomOwner(T*) = delete;
+
     HTNAtomOwner(const HTNAtomList& inValue)
         : HTNAtomOwner()
     {
@@ -162,6 +173,9 @@ public:
     const char* GetStringData() const { return HTNAtom_GetStringData(Get()); }
     uint32_t GetStringSize() const { return HTNAtom_GetStringSize(Get()); }
 
+
+    template<typename T> requires (!std::is_convertible_v<T*, const char*> && !std::is_convertible_v<T*, const HtnSymbol*>)
+    HTNAtomOwner& operator=(T*) = delete;
 
     HTNAtomOwner& operator=(const bool inValue) { HTNAtom_SetBool(Get(), inValue ? 1u : 0u); return *this; }
     HTNAtomOwner& operator=(const int32_t inValue) { HTNAtom_SetInt(Get(), inValue); return *this; }

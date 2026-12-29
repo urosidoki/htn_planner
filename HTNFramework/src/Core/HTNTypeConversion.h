@@ -221,6 +221,58 @@ struct HTNTypeConverter<bool>
 };
 
 template<>
+struct HTNTypeTraits<HTNObjectReference>
+{
+    static constexpr bool IsSupported      = true;
+    static constexpr bool HasFixedAtomType = true;
+    static constexpr HTNAtomType AtomType  = HTN_ATOM_TYPE_OBJECT;
+    static constexpr const char* Name      = "HTNObjectReference";
+};
+
+template<>
+struct HTNTypeConverter<HTNObjectReference>
+{
+    static bool FromAtom(void*, const HTNAtom& inAtom, HTNObjectReference& outValue)
+    {
+        if (!HTNAtomIsType<HTNObjectReference>(inAtom))
+            return false;
+        const auto& Reference = inAtom.value.object_value;
+        if (!Reference.object || !Reference.type)
+            return false;
+        outValue = Reference;
+        return true;
+    }
+
+    static bool ToAtom(void*, const HTNObjectReference& inValue, HTNAtom& outAtom)
+    {
+        return HTNAtom_SetObject(&outAtom, inValue) != 0;
+    }
+};
+
+// Opt-in exact-type conversion. Use a custom converter for runtime descriptors,
+// inheritance or context-dependent lifetime checks.
+template<typename T, auto TypeTag>
+struct HTNObjectPointerConverter
+{
+    static_assert(std::is_object_v<T> && !std::is_const_v<T>);
+    static_assert(std::is_convertible_v<decltype(TypeTag), const void*> && TypeTag != nullptr);
+
+    static bool FromAtom(void* inClientContext, const HTNAtom& inAtom, T*& outValue)
+    {
+        HTNObjectReference Reference;
+        if (!HTNTryParseType(inClientContext, inAtom, Reference) || Reference.type != TypeTag)
+            return false;
+        outValue = static_cast<T*>(Reference.object);
+        return true;
+    }
+
+    static bool ToAtom(void*, T* inValue, HTNAtom& outAtom)
+    {
+        return HTNAtom_SetObject(&outAtom, {inValue, TypeTag}) != 0;
+    }
+};
+
+template<>
 struct HTNTypeTraits<const HtnSymbol*>
 {
     static constexpr bool IsSupported      = true;

@@ -106,15 +106,10 @@ valid; use the explicit overload when a conversion needs services.
 
 Rebuild C++ consumers and host libraries together: `HTNCallTermArguments` has
 changed layout. Its callable signature and daemon-instance argument are unchanged.
-The generated execution descriptor now includes `client_context`. Planner ABI
-versions advance to `0x48540004` (plain), `0x48550005` (debug), `0x48560004`
-(profiling) and `0x48570005` (debug plus profiling). Runtime bridge revision 6
-passes the execution descriptor to both callterm invocation exports. Policy,
-callback and client pointer are read afresh for every invocation. Atom layouts are unchanged.
-Regenerate domains and rebuild host, bridge and modules together; older definitions
-and bridge tables are rejected. Remove binding-context `SetClientContext` calls
-and configure the execution descriptor or planning unit instead.
-No engine source or distributed SDK is updated by this change.
+The execution descriptor carries the client context, policy and callback on
+each invocation. Regenerate domains and rebuild the host, runtime bridge and
+modules together. Old definitions and bridge tables are rejected. Use the
+execution descriptor or planning unit instead of binding-context SetClientContext.
 
 ## Writing world-state facts
 
@@ -146,8 +141,8 @@ raw temporaries in `HTNAtomOwner`/`HTNAtomListOwner` before passing them to avoi
 leaks. RAII-owned temporaries clean themselves up normally. Custom converters
 retain their existing `const T&` contract.
 
-This is a C++ header API change only: no C ABI, atom layout or planner ABI change.
-Rebuild consumers to use it. Unbound arguments are now rejected rather than stored.
+The transactional WriteFact update itself required only a C++ rebuild.
+The later OBJECT tag requires the ABI upgrade described below.
 
 See the [fact-writing release notes](RELEASE_NOTES_WRITE_FACT.md) for ownership
 migration requirements and the recorded development validation.
@@ -159,3 +154,127 @@ decomposition has returned and no other decomposition uses that world state.
 This planner assumption also applies to deferred method expansion; it is not
 enforced by `WriteFact` or its transactional conversion behavior. Supported fact
 insertion does not grant permission to delete facts during decomposition.
+
+## Native object references
+
+An OBJECT atom carries two borrowed pointers. `object` points to a live client
+object and `type` identifies the representation of that pointer. The planner
+compares both addresses for equality, fact matching and list equality. It never
+reads either pointee. Descriptors are trusted client input. Tagging an arbitrary
+address does not prove that the object exists or that the tag is correct.
+
+The C API is `HTNAtom_SetObject(&atom, reference)` on an initialized atom.
+A null object or descriptor fails without changing the destination. An invalid
+reference used to construct a fresh owner produces an unbound atom. Native
+objects have no domain literal, numeric ordering, arithmetic or truth value.
+A callterm used as a standalone condition must still return BOOL.
+
+### Engine A — exact tags without RTTI
+
+Define one stable tag per type. The tag address is its identity. Its contents
+are irrelevant. Register before instantiating the bindings.
+
+```cpp
+#include "Core/HTNTypeConversion.h"
+
+struct Entity { int Health; };
+inline constexpr unsigned char EntityTag = 1;
+
+template<> struct HTNTypeTraits<Entity*> : HTNTypeTraits<HTNObjectReference>
+{
+    static constexpr const char* Name = "Entity*";
+};
+template<> struct HTNTypeConverter<Entity*>
+    : HTNObjectPointerConverter<Entity, &EntityTag> {};
+```
+
+With a registered fact and a living entity, use
+`world.WriteFact(HtnSymbol::sGetSymbol("enemy"), &entity)`.
+A native callterm can now return `Entity*` or receive it as an argument.
+To build a single atom use `HTNTryToAtom(&entity, atom)` or
+`HTNAtomOwner(HTNObjectReference{&entity, &EntityTag})`. Passing a raw client
+pointer directly to the owner is rejected to avoid accidental conversion to BOOL.
+Write `ptr != nullptr` explicitly when you intend a boolean. For raw
+`Registry.Bind` lambdas, return a tagged reference or an atom. Use
+`HTN_CALLTERM_BIND` for automatic typed pointer conversion.
+Use the same canonical tag address across modules. Separate DLL-local copies
+of a tag with identical contents are distinct. Export a tag from one shared
+module or use a client context when its address is determined at runtime.
+
+### Engine B — reflection and inheritance
+
+Suppose an engine has a reflection registry. Store the canonical base pointer
+and the actual class descriptor. An illustrative registry API follows.
+The client validates the descriptor and performs any base-to-derived pointer
+adjustment. A plain cast from a stored base address to an unrelated pointer
+can be wrong with multiple inheritance.
+
+```cpp
+struct Actor;
+struct Reflection
+{
+    bool Describe(Actor* actor, HTNObjectReference& reference) const;
+    Actor* TryCastToActor(const HTNObjectReference& reference) const;
+};
+
+template<> struct HTNTypeTraits<Actor*> : HTNTypeTraits<HTNObjectReference>
+{
+    static constexpr const char* Name = "Actor*";
+};
+template<> struct HTNTypeConverter<Actor*>
+{
+    static bool ToAtom(void* context, Actor* actor, HTNAtom& atom)
+    {
+        HTNObjectReference ref{};
+        return context && actor &&
+            static_cast<Reflection*>(context)->Describe(actor, ref) &&
+            HTNTryToAtom(context, ref, atom);
+    }
+    static bool FromAtom(void* context, const HTNAtom& atom, Actor*& actor)
+    {
+        HTNObjectReference ref{};
+        if (!context || !HTNTryParseType(context, atom, ref)) return false;
+        Actor* result = static_cast<Reflection*>(context)->TryCastToActor(ref);
+        if (!result) return false;
+        actor = result;
+        return true;
+    }
+};
+```
+
+Set `unit.SetClientContext(&reflection)` and pass the same services to
+`WriteFactWithContext`, `sCreateCallWithContext` and `HTNTryParseType`.
+An NPC descriptor may satisfy an Actor parameter while a Weapon descriptor
+fails. For a typed callterm a wrong descriptor reports
+`ArgumentConversionFailed` under Report. A null pointer returned through the
+exact-tag converter reports `ReturnConversionFailed`. Validation of the
+descriptor is the converter's responsibility. HTN never guesses inheritance.
+
+### Plans and lifetime
+
+```lisp
+(:method (engage ?inp_agent) top_level_method
+    (attack
+        (and (= ?enemy (call closest_enemy ?inp_agent))
+             (call is_alive ?enemy))
+        ((!attack ?enemy))))
+```
+
+The method returns a decomposition status. Its plan carries the reference
+in the primitive argument. After checking the step head and arity, recover it
+with `Entity* enemy = nullptr;` and check
+`HTNTryParseType(HTNGetTaskArgument(step, 0u), enemy)` before use.
+The same representation works for axioms, lists and deferred calls.
+
+Copies, rollback and plan retention only copy the pair. They never retain,
+release or clone the client object. Backtracking cannot undo client mutations.
+Keep both pointees valid for every fact, captured binding, plan and deferred
+step that uses them. Synchronize concurrent access in the engine. Clear
+references before destroying objects or unloading a module that owns a tag.
+Use a generation-checked handle and a manager instead for destructible entities
+whose lifetime cannot be guaranteed. Debug output shows opaque addresses only.
+Never serialize, replicate or reload these addresses.
+
+The new tag fits the existing x64 atom layout. Rebuild consumers and the
+bridge and regenerate all domains. The planner and bridge ABI revisions
+changed so older implementations cannot silently discard the new value.

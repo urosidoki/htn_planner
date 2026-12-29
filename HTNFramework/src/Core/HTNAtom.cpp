@@ -155,6 +155,7 @@ int CopyAtomValue(HTNAtom& outAtom, const HTNAtom& inAtom)
         DestroyAtomValue(outAtom);
         return 0;
     case HTN_ATOM_TYPE_SYMBOL: outAtom.value.symbol_value = inAtom.value.symbol_value; outAtom.type = HTN_ATOM_TYPE_SYMBOL; return 1;
+    case HTN_ATOM_TYPE_OBJECT: outAtom.value.object_value = inAtom.value.object_value; outAtom.type = HTN_ATOM_TYPE_OBJECT; return 1;
     case HTN_ATOM_TYPE_LIST:
         HTNAtomList_InitWithAllocator(&outAtom.value.list_value, inAtom.value.list_value.allocator);
         if (HTNAtomList_Copy(&outAtom.value.list_value, &inAtom.value.list_value))
@@ -206,6 +207,7 @@ void MoveAtomValue(HTNAtom& outAtom, HTNAtom& inAtom)
     case HTN_ATOM_TYPE_INT: outAtom.value.int_value = inAtom.value.int_value; outAtom.type = HTN_ATOM_TYPE_INT; inAtom.type = HTN_ATOM_TYPE_UNBOUND; break;
     case HTN_ATOM_TYPE_FLOAT: outAtom.value.float_value = inAtom.value.float_value; outAtom.type = HTN_ATOM_TYPE_FLOAT; inAtom.type = HTN_ATOM_TYPE_UNBOUND; break;
     case HTN_ATOM_TYPE_SYMBOL: outAtom.value.symbol_value = inAtom.value.symbol_value; outAtom.type = HTN_ATOM_TYPE_SYMBOL; inAtom.type = HTN_ATOM_TYPE_UNBOUND; break;
+    case HTN_ATOM_TYPE_OBJECT: outAtom.value.object_value = inAtom.value.object_value; outAtom.type = HTN_ATOM_TYPE_OBJECT; inAtom.type = HTN_ATOM_TYPE_UNBOUND; break;
     case HTN_ATOM_TYPE_UNBOUND:
     default: outAtom.type = HTN_ATOM_TYPE_UNBOUND; break;
     }
@@ -246,6 +248,8 @@ std::string HTNAtomToString(const HTNAtom& inAtom, const bool inShouldDoubleQuot
         const HtnSymbol* Symbol = static_cast<const HtnSymbol*>(inAtom.value.symbol_value);
         return Symbol ? Symbol->GetString() : std::string();
     }
+    case HTN_ATOM_TYPE_OBJECT:
+        return std::format("<object {} type {}>", inAtom.value.object_value.object, inAtom.value.object_value.type);
     case HTN_ATOM_TYPE_LIST: return HTNAtomListToString(inAtom.value.list_value, inShouldDoubleQuoteString);
     case HTN_ATOM_TYPE_UNBOUND:
     default: return "";
@@ -548,6 +552,16 @@ extern "C" void HTNAtom_SetSymbol(HTNAtom* ioAtom, const void* inSymbol)
     ioAtom->type = HTN_ATOM_TYPE_SYMBOL;
 }
 
+extern "C" int HTNAtom_SetObject(HTNAtom* ioAtom, const HTNObjectReference inValue)
+{
+    if (!ioAtom || !inValue.object || !inValue.type)
+        return 0;
+    DestroyAtomValue(*ioAtom);
+    ioAtom->value.object_value = inValue;
+    ioAtom->type = HTN_ATOM_TYPE_OBJECT;
+    return 1;
+}
+
 extern "C" int HTNAtom_SetString(HTNAtom* ioAtom, const char* inData, const uint32_t inSize)
 {
     return ioAtom ? SetAtomString(*ioAtom, inData, inSize) : 0;
@@ -612,6 +626,9 @@ extern "C" int HTNAtom_Equals(const HTNAtom* inLeft, const HTNAtom* inRight)
                (inLeft->value.string_value.size == 0u ||
                 std::memcmp(inLeft->value.string_value.data, inRight->value.string_value.data, inLeft->value.string_value.size) == 0);
     case HTN_ATOM_TYPE_SYMBOL: return inLeft->value.symbol_value == inRight->value.symbol_value;
+    case HTN_ATOM_TYPE_OBJECT:
+        return inLeft->value.object_value.object == inRight->value.object_value.object &&
+               inLeft->value.object_value.type == inRight->value.object_value.type;
     case HTN_ATOM_TYPE_LIST: return HTNAtomList_Equals(&inLeft->value.list_value, &inRight->value.list_value);
     default: return 0;
     }

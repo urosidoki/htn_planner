@@ -37,6 +37,7 @@ inline decltype(auto) HTNAtomGetValue(const HTNAtom& inAtom)
         return Data ? std::string(Data, HTNAtom_GetStringSize(&inAtom)) : std::string();
     }
     else if constexpr (std::is_same_v<T, const HtnSymbol*>) return static_cast<const HtnSymbol*>(inAtom.value.symbol_value);
+    else if constexpr (std::is_same_v<T, HTNObjectReference>) return (inAtom.value.object_value);
     else if constexpr (std::is_same_v<T, HTNAtomList>) return (inAtom.value.list_value);
     else static_assert(!sizeof(T), "Unsupported HTNAtomGetValue type");
 }
@@ -53,6 +54,7 @@ inline decltype(auto) HTNAtomGetValue(HTNAtom& ioAtom)
         return Data ? std::string(Data, HTNAtom_GetStringSize(&ioAtom)) : std::string();
     }
     else if constexpr (std::is_same_v<T, const HtnSymbol*>) return static_cast<const HtnSymbol*>(ioAtom.value.symbol_value);
+    else if constexpr (std::is_same_v<T, HTNObjectReference>) return (ioAtom.value.object_value);
     else if constexpr (std::is_same_v<T, HTNAtomList>) return (ioAtom.value.list_value);
     else static_assert(!sizeof(T), "Unsupported HTNAtomGetValue type");
 }
@@ -66,6 +68,7 @@ inline bool HTNAtomIsType(const HTNAtom& inAtom)
     else if constexpr (std::is_same_v<T, float>) return Type == HTN_ATOM_TYPE_FLOAT;
     else if constexpr (std::is_same_v<T, std::string>) return Type == HTN_ATOM_TYPE_STRING;
     else if constexpr (std::is_same_v<T, const HtnSymbol*>) return Type == HTN_ATOM_TYPE_SYMBOL;
+    else if constexpr (std::is_same_v<T, HTNObjectReference>) return Type == HTN_ATOM_TYPE_OBJECT;
     else if constexpr (std::is_same_v<T, HTNAtomList>) return Type == HTN_ATOM_TYPE_LIST;
     else return false;
 }
@@ -127,6 +130,10 @@ inline int AssignCallArgument(void* inClientContext, HTNAtom& outAtom, T&& inVal
         HTNAtom_SetSymbol(&outAtom, inValue);
         return inValue ? 1 : 0;
     }
+    else if constexpr (std::is_same_v<TValue, HTNObjectReference>)
+    {
+        return HTNAtom_SetObject(&outAtom, inValue);
+    }
     else if constexpr (std::is_same_v<TValue, std::string>)
     {
         return HTNAtom_SetString(&outAtom, inValue.data(), static_cast<uint32_t>(inValue.size()));
@@ -137,7 +144,8 @@ inline int AssignCallArgument(void* inClientContext, HTNAtom& outAtom, T&& inVal
     }
     else if constexpr (std::is_same_v<TValue, const char*> || std::is_same_v<TValue, char*>)
     {
-        const char* Value = inValue ? inValue : "";
+        const char* Value = inValue;
+        if (!Value) Value = "";
         return HTNAtom_SetString(&outAtom, Value, static_cast<uint32_t>(std::char_traits<char>::length(Value)));
     }
     else if constexpr (HasRegisteredTypeConversion<TValue>::value)

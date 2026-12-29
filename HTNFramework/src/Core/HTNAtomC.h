@@ -20,7 +20,8 @@ typedef enum HTNAtomType
     HTN_ATOM_TYPE_FLOAT,
     HTN_ATOM_TYPE_STRING,
     HTN_ATOM_TYPE_SYMBOL,
-    HTN_ATOM_TYPE_LIST
+    HTN_ATOM_TYPE_LIST,
+    HTN_ATOM_TYPE_OBJECT
 } HTNAtomType;
 
 #define HTN_ATOM_STRING_INLINE_CAPACITY 15u
@@ -61,6 +62,15 @@ typedef struct HTNAtomList
 
 } HTNAtomList;
 
+/* Borrowed, process-local identity. Both pointers must remain valid while used.
+ * The client owns the object and the stable type descriptor. HTN never dereferences
+ * either pointer. Equality requires the same object and the same descriptor. */
+typedef struct HTNObjectReference
+{
+    void*       object;
+    const void* type;
+} HTNObjectReference;
+
 typedef union HTNAtomValue
 {
     uint8_t              bool_value;
@@ -69,6 +79,7 @@ typedef union HTNAtomValue
     HTNAtomStringStorage string_value;
     const void*          symbol_value;
     HTNAtomList          list_value;
+    HTNObjectReference   object_value;
 } HTNAtomValue;
 
 struct HTNAtom
@@ -128,8 +139,9 @@ int HTNAtomList_SplitWithAllocator(const HTNAtomList* inList, HTNAtomListSplitDi
                                    HTNAtom* outElement, HTNAtom* outRemainder, void* inAllocator);
 void HTNAtom_Init(HTNAtom* ioAtom);
 /* Creates an owning call atom: (head arg0 ... argN). outAtom must not contain a
- * live atom on entry. Arguments are deep-copied and remain caller-owned. On
- * failure outAtom remains a valid, destroyable unbound atom. */
+ * live atom on entry. Lists and strings are copied. Object references keep
+ * borrowing the same object and type descriptor. On failure outAtom remains
+ * a valid, destroyable unbound atom. */
 int  HTNAtom_CreateCall(HTNAtom* outAtom, const void* inHeadSymbol, const HTNAtom* inArguments, uint32_t inArgumentCount);
 /* Same ownership semantics as HTNAtom_CreateCall, but accepts borrowed argument
  * pointers so generated code can append values directly from variable/prepared storage. */
@@ -161,6 +173,8 @@ void HTNAtom_SetBool(HTNAtom* ioAtom, uint8_t inValue);
 void HTNAtom_SetInt(HTNAtom* ioAtom, int32_t inValue);
 void HTNAtom_SetFloat(HTNAtom* ioAtom, float inValue);
 void HTNAtom_SetSymbol(HTNAtom* ioAtom, const void* inSymbol);
+/* Reject null pointers without modifying the destination. */
+int  HTNAtom_SetObject(HTNAtom* ioAtom, HTNObjectReference inValue);
 int  HTNAtom_SetString(HTNAtom* ioAtom, const char* inData, uint32_t inSize);
 int  HTNAtom_SetListCopy(HTNAtom* ioAtom, const HTNAtomList* inList);
 void HTNAtom_SetListMove(HTNAtom* ioAtom, HTNAtomList* inList);

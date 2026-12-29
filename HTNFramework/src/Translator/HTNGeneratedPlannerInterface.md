@@ -5,7 +5,7 @@ For call-local backtracking overflow allocation and per-call statistics, see
 `backtracking_allocator` survives only the synchronous call; custom blocks are
 released before return. Its lifetime differs from `list_allocator`, which must
 survive all referencing values and retained plans. Rebuild/regenerate domains when
-updating the context ABI (current revisions: plain/profiling 9, debug 11; bridge 10).
+updating the ABI. See the [version table](#abi-version) below.
 
 For owning list allocation, see [per-instance list allocators](../../../docs/INSTANCE_LIST_ALLOCATOR.md).
 The optional borrowed `list_allocator` selects an allocator for generated owning
@@ -31,8 +31,7 @@ operation: the first compatible table wins and later calls are accepted only whe
 identical. Shipping builds continue to compile generated domains directly into the executable.
 
 The host table is `HTNHostRuntimeAPI`, declared in `Translator/HTNRuntimeBridge.h`.
-Its `HTN_RUNTIME_BRIDGE_ABI_VERSION` has revision 10: it includes allocator-aware list
-helpers, backtracking allocation services and the updated context/debugger ABI.
+Bridge revision 12 requires native object support in the host atom callbacks.
 Callterm invocation receives the execution descriptor, including client context,
 callterm error policy and report callback. The callback reports missing callterms
 and argument/return conversion failures. Rebuild the host, bridge and imported
@@ -84,9 +83,9 @@ The descriptor includes `get_execution_info(storage)`, which returns a borrowed
 bytes per frame and the last error. Peak and error reset on each decomposition.
 The accessor returns null for null storage. See [generated recursion](../../../docs/GENERATED_RECURSION.md).
 
-The descriptor layout and callterm error callback payload have changed. Rebuild
-C++ consumers and regenerate/recompile domains together. Generated entry point
-and definition accessor names remain unchanged, as does the atom layout.
+The `HTN_ATOM_TYPE_OBJECT` tag changes the contract for atom operations across
+module boundaries. The storage layout of `HTNAtom` and the bridge callback table
+remain unchanged. Regenerate and recompile domains with the matching SDK.
 
 `HTNGeneratedPlannerDefinition::abi_version` is the first field of every exported descriptor.
 The host compares it with `HTN_GENERATED_PLANNER_ABI_VERSION` before reading storage sizes,
@@ -95,17 +94,16 @@ the core function `HTNGeneratedPlanner_ValidateDefinition()`. It requires no hoo
 storage allocation or DLL loader. HTNIntegration's hook calls the same function
 and preserves the selected definition when a replacement is rejected.
 
-The value contains the `0x4854` HTN ABI marker, a schema revision in its low 16 bits
-(currently `9` without decomposition debugging and `11` with it), and two
-build-option bits that alter the descriptor layout:
+The high 16 bits identify the interface and feature combination. The low
+16 bits identify its revision. C and C++ translation units must agree.
 
-| Bit | Required ABI option |
-| --- | --- |
-| 16 | `HTN_DEBUG_DECOMPOSITION` |
-| 17 | `HTN_GENERATED_EXECUTION_PROFILING` |
-
-This makes debug/release or profiling/non-profiling mismatches fail explicitly instead of letting
-the host interpret callbacks at the wrong offsets. `HTN_PROFILE_DETAILED` does not alter the ABI.
+| Build features | Planner | RuntimeBridge |
+| --- | --- | --- |
+| Plain | `0x4854000A` | `0x4858000C` |
+| Decomposition debugger | `0x4855000C` | `0x4859000C` |
+| Execution profiling | `0x4856000A` | `0x485A000C` |
+| Debugger and execution profiling | `0x4857000C` | `0x485B000C` |
+| Both plus detailed profiling | `0x485C000C` | `0x485D000C` |
 
 Compatibility is deliberately exact: changing the descriptor layout or a callback signature
 requires incrementing the schema and regenerating domains. No compatibility wrappers or alternate
@@ -266,6 +264,4 @@ CallTermErrorPolicy, CallTermErrorCallback and BacktrackingMode directly.
 They copy runtime options into each execution, including deferred calls. The borrowed pointer is not kept in bindings
 or cached generated storage. Converters and callterm error callbacks receive it.
 
-The current generated planner ABI is: plain `0x48540007`, debug `0x48550008`,
-profiling `0x48560007`, debug/profiling `0x48570008`. Regenerate and rebuild domains,
-host and runtime bridge together. See [conversion migration](../../../docs/TYPE_CONVERSION.md).
+See the [version table](#abi-version) and [conversion migration](../../../docs/TYPE_CONVERSION.md).

@@ -1761,6 +1761,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
         Out << "    atom = &storage->list_elements[" << ElementIndex << "u];\n";
         switch (V.AtomType)
         {
+        case HTN_ATOM_TYPE_OBJECT:
+            B.SetError("Native object references are runtime values and cannot be embedded in generated storage");
+            return {};
         case HTN_ATOM_TYPE_BOOL:
             Out << "    atom->value.bool_value = " << V.BoolValue << "u;\n";
             Out << "    atom->type = HTN_ATOM_TYPE_BOOL;\n";
@@ -1832,6 +1835,9 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
         Out << "    atom = &storage->values[" << ValueIndex << "u];\n";
         switch (V.AtomType)
         {
+        case HTN_ATOM_TYPE_OBJECT:
+            B.SetError("Native object references are runtime values and cannot be embedded in generated storage");
+            return {};
         case HTN_ATOM_TYPE_BOOL:
             Out << "    atom->value.bool_value = " << V.BoolValue << "u;\n";
             Out << "    atom->type = HTN_ATOM_TYPE_BOOL;\n";
@@ -3524,7 +3530,8 @@ std::string MakeSource(const HTNCompilerIR& B, const std::string& Prefix, const 
     Out << "        if (context->list_allocator || context->backtracking_allocator) {\n";
     Out << "            HTNAtom_DestroyRange(storage->variable_values, " << GeneratedVariableCount << "u);\n";
     Out << "            HTNAtom_DestroyRange(storage->snapshot_values, " << GeneratedSnapshotCapacity << "u);\n";
-    Out << "            { uint32_t i; for (i = 0; i < " << GeneratedBoundMaskWordCount << "u; ++i) storage->variable_bound_mask[i] = UINT64_C(0); }\n";
+    if (GeneratedBoundMaskWordCount != 0u)
+        Out << "            { uint32_t i; for (i = 0; i < " << GeneratedBoundMaskWordCount << "u; ++i) storage->variable_bound_mask[i] = UINT64_C(0); }\n";
     if (inBacktrackingPolicy == HTNGeneratedBacktrackingPolicy::FixedWithOverflow)
     {
         Out << "            HTNGeneratedBacktracking_ResetOverflow(storage->backtracking_overflow);\n";

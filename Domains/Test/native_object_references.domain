@@ -1,0 +1,21 @@
+// Copyright (c) 2026 Jose Antonio Escribano. All rights reserved.
+
+(:domain NativeObjectReferences top_level_domain
+    (:axiom (resolve ?inp_candidate ?out_target)
+        (and (= ?out_target (call identity ?inp_candidate))))
+
+    (:method (select_target ?inp_owner) top_level_method
+        (select
+            (and (candidate ?inp_owner ?candidate)
+                 (#resolve ?candidate ?target)
+                 (call available ?target)
+                 (== ?candidate ?target)
+                 (!= ?target ?inp_owner))
+            ((!selected ?inp_owner ?target)
+             (builtin::deferred inspect ?target))))
+
+    (:method (inspect ?inp_target)
+        (inspect
+            (and (call available ?inp_target))
+            ((!inspect ?inp_target))))
+)

@@ -45,7 +45,8 @@ instructions and engine integration overview.
 
 - [Variable declaration, assignment and migration](ASSIGNMENT.md)
 
-- [2.5.0 release candidate and compatibility](RELEASE_2_5_0.md)
+- [2.6.0 native object references and ABI migration](RELEASE_2_6_0.md)
+- [2.5.0 release and compatibility](RELEASE_2_5_0.md)
 - [Builtin syntax migration](RELEASE_NOTES_BUILTIN_NAMESPACE.md)
 - [Selection and proximity builtins](BUILTIN_SELECTION.md)
 - [64-event selection comparison](EVENT_SELECTION_PERFORMANCE.md)

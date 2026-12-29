@@ -15,6 +15,7 @@ inline const char* GetDemoCallTermAtomTypeName(uint32_t inType)
     case HTN_ATOM_TYPE_INT: return "int";
     case HTN_ATOM_TYPE_FLOAT: return "float";
     case HTN_ATOM_TYPE_SYMBOL: return "symbol";
+    case HTN_ATOM_TYPE_OBJECT: return "object";
     case HTN_ATOM_TYPE_STRING: return "string";
     case HTN_ATOM_TYPE_LIST: return "list";
     default: return "unknown";

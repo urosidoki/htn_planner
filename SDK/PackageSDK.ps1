@@ -145,7 +145,7 @@ Copy-PackageFile "$RepositoryRoot/docs/LINUX_SMOKE.md" 'docs/LINUX_SMOKE.md'
 Copy-PackageFile "$RepositoryRoot/docs/DOMAIN_LANGUAGE.md" 'docs/DOMAIN_LANGUAGE.md'
 Copy-PackageFile "$RepositoryRoot/docs/RELEASE_2_0_2.md" 'docs/RELEASE_2_0_2.md'
 Copy-PackageFile "$RepositoryRoot/docs/RUNTIME_BRIDGE_AUDIT.md" 'docs/RUNTIME_BRIDGE_AUDIT.md'
-foreach ($document in @('DETAILED_PROFILING.md', 'RELEASE_2_5_0.md', 'BUILTIN_SELECTION.md', 'RELEASE_NOTES_BUILTIN_NAMESPACE.md', 'EVENT_SELECTION_PERFORMANCE.md')) {
+foreach ($document in @('DETAILED_PROFILING.md', 'RELEASE_2_6_0.md', 'RELEASE_2_5_0.md', 'BUILTIN_SELECTION.md', 'RELEASE_NOTES_BUILTIN_NAMESPACE.md', 'EVENT_SELECTION_PERFORMANCE.md')) {
     Copy-PackageFile "$RepositoryRoot/docs/$document" "docs/$document"
 }
 Get-ChildItem "$PSScriptRoot/Examples" -Recurse -File | Where-Object Extension -in @('.cpp','.domain','.txt','.cmake','.ps1') | ForEach-Object {

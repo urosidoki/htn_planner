@@ -115,7 +115,7 @@ add_dependencies(IncompatibleDomainModule CoreConsumer)
 if(DEFINED _planner_abi)
     math(EXPR _previous_planner_abi "${_planner_abi} - 1")
 else()
-    set(_previous_planner_abi 0x48540008u)
+    set(_previous_planner_abi 0x48540009u)
 endif()
 target_compile_definitions(IncompatibleDomainModule PRIVATE HTN_GENERATED_MODULE_EXPORTS
     HTN_GENERATED_PLANNER_ABI_VERSION=${_previous_planner_abi})

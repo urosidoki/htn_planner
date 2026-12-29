@@ -1,9 +1,13 @@
 # HTN SDK
 
-Version 2.5.0 adds selection/proximity builtins and detailed profiling with the
+[Native object references](docs/TYPE_CONVERSION.md#native-object-references) borrow
+both object and descriptor. Keep both alive through the last referencing fact,
+plan, deferred step and debugger snapshot. See the
+[2.6.0 release notes and ABI migration](docs/RELEASE_2_6_0.md).
+
+Version 2.5.0 introduced selection/proximity builtins and detailed profiling with the
 generated debugger. **Migrate named list builtins to `builtin::` and deferred
-calls to `(builtin::deferred method arguments...)`.** Rebuild matching host and
-bridge for bridge revision 11, and relink domain libraries. See
+calls to `(builtin::deferred method arguments...)`.** See
 [2.5.0 release notes](docs/RELEASE_2_5_0.md),
 [source migration](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md) and
 [profiling contracts](docs/DETAILED_PROFILING.md).
@@ -14,16 +18,17 @@ owning lists and returned plans, including a safe pool with a new/delete fallbac
 storage and per-call usage statistics. The client exclusively resets its scratch
 after decomposition; list allocators must outlive every referencing value.
 
-**ABI migration:** regenerate all domains and rebuild the host and runtime bridge
-together. Planner ABI revisions are 9 (plain/profiling) and 11 (debug); the runtime
-bridge revision is 11. Previous domains are rejected. Atom/list layouts are unchanged.
+**ABI migration** requires regenerating all domains and rebuilding the host,
+domain modules and runtime bridge together. Planner revisions are 10 for plain
+and 12 with the debugger, including detailed profiling. Bridge revision 12 is
+required for the new object tag. Older modules are rejected. Atom and list
+layouts are unchanged.
 
 Domains use `0`/`1` for boolean matching and typed C++ `bool` arguments. Bare
 `true`/`false` are ordinary symbols; migrate old boolean literals and regenerate
 domains. Standalone callterm conditions still require BOOL; assigning a BOOL
 false result succeeds. Debugger and natvis display BOOL as `0`/`1` without
-changing its stored type. These boolean changes alone preserve the atom layout;
-the allocator additions above require an ABI migration for this release.
+changing its stored type.
 
 Version 2.4.0 retains unregistered world-state writes for inspection when
 `HTN_DEBUG_DECOMPOSITION` is enabled. Access them through `GetUnregisteredFacts()`;

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jose Antonio Escribano joseantonioescribanoayllon@gmail.com
 
 #include "Core/HtnSymbol.h"
+#include "Core/HTNTypeConversion.h"
 #include "Hook/HTNDatabaseHook.h"
 #include "Hook/HTNPlannerHook.h"
 #include "Hook/HTNPlanningUnit.h"
@@ -285,6 +286,38 @@ TEST(HTNGeneratedDynamicModuleTest, RejectsIncompatibleGeneratedDomain)
     EXPECT_FALSE(PlannerHook.SetGeneratedPlannerDefinition(GetDefinition()));
 }
 
+TEST(HTNGeneratedDynamicModuleTest, BorrowedObjectAndTypeRoundTripThroughSharedDomain)
+{
+    DynamicLibrary Runtime;
+    ASSERT_TRUE(BindRuntimeBridge(Runtime));
+    DynamicLibrary Module;
+    ASSERT_TRUE(Module.Open(ModulePath("HTNTestDomainModule")));
+    const auto GetDefinition = Module.Find<const HTNGeneratedPlannerDefinition* (*)()>(
+        "CreateBuiltinSelectionModuleHTN_GetDefinition");
+    ASSERT_NE(GetDefinition, nullptr);
+
+    int Entity = 42;
+    const int EntityType = 1;
+    HTNDatabaseHook Database;
+    HTNPlannerHook Hook(Database.GetWorldState());
+    ASSERT_TRUE(Hook.SetGeneratedPlannerDefinition(GetDefinition()));
+    auto& World = Database.GetWorldState();
+    World.SetFactRegistry(&Hook.GetFactRegistry());
+    ASSERT_TRUE(World.WriteFact(HtnSymbol::sGetSymbol("candidate"), HTNObjectReference{&Entity, &EntityType}, 10));
+
+    HTNPlanningUnit Unit(Database, Hook, "best_max");
+    Unit.SetBacktrackingMode(HTN_BACKTRACKING_ALL);
+    Unit.GetExecutionContext().CallTermErrorPolicy = HTNCallTermErrorPolicy::FailSilently;
+    ASSERT_EQ(Unit.DecomposeTopLevelMethod(HtnSymbol::sGetSymbol("best_max")), HTN_DECOMPOSITION_SUCCEEDED);
+    ASSERT_EQ(Unit.GetCurrentPlan().size(), 1u);
+    const auto& Step = Unit.GetCurrentPlan().front();
+    ASSERT_EQ(HTNGetTaskArgumentCount(Step), 2u);
+    HTNObjectReference Reference{};
+    ASSERT_TRUE(HTNTryParseType(nullptr, HTNGetTaskArgument(Step, 0u), Reference));
+    EXPECT_EQ(Reference.object, &Entity);
+    EXPECT_EQ(Reference.type, &EntityType);
+}
+
 TEST(HTNGeneratedDynamicModuleTest, BuiltinExecutionAndDebuggerCallbacksCrossTheSharedLibraryBoundary)
 {
     DynamicLibrary Runtime;
@@ -348,8 +381,10 @@ TEST(HTNGeneratedDynamicModuleTest, BuiltinExecutionAndDebuggerCallbacksCrossThe
             EXPECT_EQ(HTNGetTaskHead(Unit.GetCurrentPlan().front())->GetString(),
                 std::string(Method) == "best_ties" ? "!no_eligible_winner" : "!selected");
             if (std::string(Method) != "best_ties")
+            {
                 EXPECT_EQ(HTNAtomGetValue<const HtnSymbol*>(HTNGetTaskArgument(Unit.GetCurrentPlan().front(), 0u)),
                     std::string(Method) == "best_max" ? Guard : Scout);
+            }
 #ifdef HTN_DEBUG_DECOMPOSITION
             std::size_t Candidates = 0, Attempts = 0;
             for (const auto& Node : Debugger.GetNodes())

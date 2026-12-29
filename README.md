@@ -27,16 +27,16 @@ The repository includes:
 - An editor, language server, hot reload example, tests and benchmarks.
 - Packageable Windows and Linux x64 SDKs with CMake integration.
 
-Version **2.5.0** is being prepared. It adds `builtin::best`, `builtin::ordered`,
-`builtin::near`, and optional detailed profiling with the generated debugger.
-**Migration required:** list builtins now require `builtin::`; deferred calls use
-`(builtin::deferred method arguments...)` instead of `&method`. Unqualified old
-list names now query facts, without legacy aliases. RuntimeBridge revision 11
-requires rebuilding matching hosts/bridges and relinking domain libraries.
-See [2.5.0 release notes](docs/RELEASE_2_5_0.md) and
-[the syntax migration guide](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md).
+Version **2.6.0** adds [native object references](docs/RELEASE_2_6_0.md).
+Pass a host object into a method or return it from a callterm and recover it
+from the resulting plan. The host owns the object and its type descriptor.
+Regenerate domains and rebuild the host, bridge and modules when upgrading.
 
-The preceding 2.4.0 update introduced per-instance list/backtracking allocators.
+For projects coming from 2.4.0 or earlier, see the
+[2.5.0 release notes](docs/RELEASE_2_5_0.md) and
+[the builtin syntax migration guide](docs/RELEASE_NOTES_BUILTIN_NAMESPACE.md).
+
+The 2.4.0 update introduced per-instance list/backtracking allocators.
 Domains use `0`/`1` for boolean matching;
 bare `true`/`false` are ordinary symbols. The debugger and natvis display BOOL
 as `0`/`1`. Migrate old boolean literals and regenerate domains. Standalone

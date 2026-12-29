@@ -24,6 +24,10 @@
     </Expand>
   </Type>
 
+  <Type Name="HTNObjectReference">
+    <DisplayString>Object: {object}, type: {type}</DisplayString>
+  </Type>
+
   <Type Name="HTNAtom">
     <DisplayString Condition="type == 0">Unbound</DisplayString>
     <DisplayString Condition="type == 1">Bool: {(int)(value.bool_value != 0)}</DisplayString>
@@ -33,6 +37,7 @@
     <DisplayString Condition="type == 5 &amp;&amp; value.symbol_value != 0">Symbol: {*((HtnSymbol*)value.symbol_value)}</DisplayString>
     <DisplayString Condition="type == 5 &amp;&amp; value.symbol_value == 0">Symbol: null</DisplayString>
     <DisplayString Condition="type == 6">List: {value.list_value}</DisplayString>
+    <DisplayString Condition="type == 7">{value.object_value}</DisplayString>
     <Expand>
       <Item Name="[Type]">type</Item>
       <Item Name="[Value]" Condition="type == 1">(int)(value.bool_value != 0)</Item>
@@ -43,6 +48,7 @@
       <Item Name="[Capacity]" Condition="type == 4">value.string_value.capacity</Item>
       <Item Name="[Value]" Condition="type == 5 &amp;&amp; value.symbol_value != 0">*((HtnSymbol*)value.symbol_value)</Item>
       <Item Name="[Value]" Condition="type == 6">value.list_value</Item>
+      <Item Name="[Value]" Condition="type == 7">value.object_value</Item>
     </Expand>
   </Type>
 
@@ -55,6 +61,7 @@
     <DisplayString Condition="((HTNAtom*)mStorage)->type == 5 &amp;&amp; ((HTNAtom*)mStorage)->value.symbol_value != 0">Symbol: {*((HtnSymbol*)((HTNAtom*)mStorage)->value.symbol_value)}</DisplayString>
     <DisplayString Condition="((HTNAtom*)mStorage)->type == 5 &amp;&amp; ((HTNAtom*)mStorage)->value.symbol_value == 0">Symbol: null</DisplayString>
     <DisplayString Condition="((HTNAtom*)mStorage)->type == 6">List: {((HTNAtom*)mStorage)->value.list_value}</DisplayString>
+    <DisplayString Condition="((HTNAtom*)mStorage)->type == 7">{((HTNAtom*)mStorage)->value.object_value}</DisplayString>
     <Expand>
       <ExpandedItem>*(HTNAtom*)mStorage</ExpandedItem>
     </Expand>

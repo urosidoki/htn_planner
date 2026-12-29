@@ -85,4 +85,4 @@ $ErrorActionPreference = 'Stop'
 if ($unknownExitCode -eq 0 -or -not (Select-String -LiteralPath $unknownLog -Pattern 'Unknown HTN variant' -Quiet)) { throw 'Unknown variant was not rejected' }
 Write-Host "PASS: all $($manifest.variants.Count) SDK variants, including detailed profiling/debugger consumers. Build outputs: $BuildRoot"
 Write-Host 'PASS: incompatible CRT and unknown variant rejected.'
-Write-Host 'PASS: packaged Natvis types, checksums and Visual Studio integration in all eight variants.'
+Write-Host "PASS: packaged Natvis types, checksums and Visual Studio integration in all $($manifest.variants.Count) variants."

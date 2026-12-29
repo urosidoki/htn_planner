@@ -1,5 +1,12 @@
 # SDK distribution
 
+## Native object references
+
+Regenerate domains and rebuild the host and bridge together when upgrading
+from 2.5.0. The runtime now accepts [borrowed object references](TYPE_CONVERSION.md#native-object-references).
+Older ABI versions are rejected even though the atom size has not changed.
+See the [ABI table](../HTNFramework/src/Translator/HTNGeneratedPlannerInterface.md#abi-version).
+
 ## Build and validate
 
 Run the appropriate command from the repository root. Both read `VERSION` unless
@@ -21,7 +28,7 @@ bash BuildAndValidateSDK.sh
 
 Each script rebuilds the SDK variants, packages them, extracts the archive to a
 fresh external directory, and builds/runs consumers. Windows produces ten CRT,
-configuration and instrumentation combinations. Linux produces four variants and
+configuration and instrumentation combinations. Linux produces five variants and
 validates consumers with both GCC 14 and Clang 18/libstdc++.
 
 Outputs:
@@ -77,10 +84,10 @@ Windows `ValidatePackage.cmd` covers ten variants: the packaged consumer checks 
 ten object/export checks. It rejects incompatible CRT/unknown variants and
 requires the Natvis definitions, checksum and generated project attachments.
 
-Linux `ValidatePackage.sh` covers four variants per compiler: 12 consumer
-executions, four ELF export audits and four incompatible-domain ABI checks.
-Running it with both GCC and Clang gives 40 checks and six negative configuration
-checks (unknown variant, old libstdc++ ABI and libstdc++ debug mode per compiler).
+Linux `ValidatePackage.sh` covers five variants per compiler. The four standard
+variants run six checks each and the detailed profiling variant runs seven.
+GCC and Clang together run 62 checks and six negative configuration tests
+for unknown variants and incompatible libstdc++ ABIs.
 
 Both validate artifact provenance and checksums using the extracted SDK. Record
 the script's printed log locations; Linux packaging also preserves detailed

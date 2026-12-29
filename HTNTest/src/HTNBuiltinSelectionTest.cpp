@@ -464,7 +464,10 @@ public:
     {
         if (Attempts++ == FailAt) return nullptr;
         auto* Node = HTNNewDeleteAtomListAllocator::Get().Allocate();
-        if (Node) EXPECT_TRUE(Live.insert(Node).second);
+        if (Node)
+        {
+            EXPECT_TRUE(Live.insert(Node).second);
+        }
         return Node;
     }
     void Deallocate(HTNAtomNode* Node) override

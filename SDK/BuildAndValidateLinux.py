@@ -131,7 +131,7 @@ def main():
                      "RELEASE_NOTES_BOOLEAN_CALLTERMS.md", "RELEASE_NOTES_GENERATED_DEBUGGER.md", "RELEASE_NOTES_NESTED_CALLS.md",
                      "RELEASE_NOTES_WRITE_FACT.md", "INSTANCE_LIST_ALLOCATOR.md",
                      "BACKTRACKING_ALLOCATOR.md", "RELEASE_NOTES_INSTANCE_ALLOCATOR.md",
-                     "DETAILED_PROFILING.md", "RELEASE_2_5_0.md", "BUILTIN_SELECTION.md",
+                     "DETAILED_PROFILING.md", "RELEASE_2_6_0.md", "RELEASE_2_5_0.md", "BUILTIN_SELECTION.md",
                      "RELEASE_NOTES_BUILTIN_NAMESPACE.md", "EVENT_SELECTION_PERFORMANCE.md"):
         copy(root / "docs" / filename, f"docs/{filename}")
     for source in (root / "SDK/Examples").rglob("*"):

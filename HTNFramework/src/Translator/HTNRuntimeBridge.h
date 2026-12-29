@@ -12,18 +12,18 @@
 
 #include <stdint.h>
 
-// Revision 11 exports list clearing and the selection/proximity debugger callbacks.
-// Rebuild the host and bridge together; HTNHostRuntimeAPI gains callback pointers.
+// Revision 12 requires object-aware atom operations across the module boundary.
+// The callback table and HTNAtom keep their existing layouts.
 #if defined(HTN_PROFILE_DETAILED) && defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485D000B)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485D000C)
 #elif defined(HTN_DEBUG_DECOMPOSITION) && defined(HTN_GENERATED_EXECUTION_PROFILING)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485B000B)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485B000C)
 #elif defined(HTN_DEBUG_DECOMPOSITION)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4859000B)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4859000C)
 #elif defined(HTN_GENERATED_EXECUTION_PROFILING)
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485A000B)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x485A000C)
 #else
-#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4858000B)
+#define HTN_RUNTIME_BRIDGE_ABI_VERSION UINT32_C(0x4858000C)
 #endif
 
 #ifdef _WIN32

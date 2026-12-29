@@ -36,6 +36,14 @@ struct PackageBacktrackingScratch
     }
 };
 
+struct PackageEntity { int Health; };
+inline constexpr unsigned char PackageEntityTag = 1;
+template<> struct HTNTypeTraits<PackageEntity*> : HTNTypeTraits<HTNObjectReference>
+{
+    static constexpr const char* Name = "PackageEntity*";
+};
+template<> struct HTNTypeConverter<PackageEntity*> : HTNObjectPointerConverter<PackageEntity, &PackageEntityTag> {};
+
 struct PackageFactValue { int32 Value; bool Fail; };
 template<> struct HTNTypeTraits<PackageFactValue> : HTNTypeTraits<int32> {};
 template<> struct HTNTypeConverter<PackageFactValue>
@@ -199,6 +207,7 @@ int main()
     if (!HTNGeneratedPlanner_ValidateDefinition(Definition))
         return 1;
 
+    PackageEntity Entity{100};
     HTNCallTermRegistry Registry;
     HTNCallTermBindingContext BindingContext(Registry);
     HTNAtomOwner ConditionValue(42);
@@ -254,6 +263,17 @@ int main()
 
     if (!Valid)
         return Finish(4);
+
+    {
+        HTNAtomOwner Request(HTNAtom::sCreateCall(HtnSymbol::sGetSymbol("use_object"), &Entity));
+        HTNAtomOwner Plan;
+        if (Definition->decompose_call(&Context, Request.Get(), 1, Plan.Get()) != HTN_DECOMPOSITION_SUCCEEDED ||
+            Plan.GetListSize() != 1) return Finish(22);
+        const HTNAtom* Argument = HTNAtom_GetListElement(&Plan.GetListElement(0), 1u);
+        PackageEntity* Received = nullptr;
+        if (!Argument || !HTNTryParseType(*Argument, Received) || Received != &Entity) return Finish(23);
+    }
+    std::puts("Borrowed native object in a generated plan: PASS");
 
     // Minimal per-instance pool example; the plan is destroyed before its pool.
     {

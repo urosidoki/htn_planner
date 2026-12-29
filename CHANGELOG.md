@@ -3,7 +3,17 @@
 All notable changes to HTN Planner are documented in this file. Compatibility
 exceptions are called out explicitly in each release.
 
-## 2.5.0 - Unreleased
+## [2.6.0](docs/RELEASE_2_6_0.md)
+
+- Support borrowed [native object references](docs/TYPE_CONVERSION.md#native-object-references)
+  in facts, callterms, method arguments, retained plans and debugger snapshots.
+  The client owns the object and type descriptor. Register pointer converters
+  explicitly. Use `ptr != nullptr` for intentional boolean atom construction.
+- Regenerate domains and rebuild host, bridge and modules with the same SDK.
+  The object tag changes the [ABI contract](HTNFramework/src/Translator/HTNGeneratedPlannerInterface.md#abi-version)
+  without increasing the x64 atom size.
+
+## 2.5.0
 
 - Exclude per-target C ABI probes from client precompiled headers. SDK consumers
   exercise a C++ PCH to prevent STL1003 regressions in C++ engine targets.

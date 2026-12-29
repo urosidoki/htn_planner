@@ -146,7 +146,10 @@ TEST_P(HTNFactRetryTest, RuntimeBacktrackingModesKeepTheirSemantics)
         if (Definition->features & HTN_GENERATED_FEATURE_RUNTIME_BACKTRACKING)
         {
             EXPECT_EQ(Status, Retry ? HTN_DECOMPOSITION_SUCCEEDED : HTN_DECOMPOSITION_NO_PLAN);
-            if (Retry) EXPECT_EQ(Selected(), 3);
+            if (Retry)
+            {
+                EXPECT_EQ(Selected(), 3);
+            }
         }
         else EXPECT_EQ(Status, HTN_DECOMPOSITION_SUCCEEDED);
     }
